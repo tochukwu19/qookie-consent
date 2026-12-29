@@ -1,4 +1,4 @@
-import { banner, blockStorage, button, expect, expectInsideViewport, modal, test } from './helpers.mjs'
+import { banner, blockStorage, button, expect, expectInsideViewport, expectStyled, modal, test } from './helpers.mjs'
 import { urls } from '../playwright.config.mjs'
 
 test.use({ baseURL: urls.astro })
@@ -49,11 +49,11 @@ test('a page without the banner still knows the saved choice', async ({ page }) 
 
 test('stays styled after a ClientRouter navigation', async ({ page }) => {
   await page.goto('/')
-  await expect(banner(page)).toHaveCSS('position', 'fixed')
+  await expectStyled(page)
   await page.locator('#to-about').click()
   await expect(page.locator('h1')).toHaveText('About')
   await expect(banner(page)).toBeVisible()
-  await expect(banner(page)).toHaveCSS('position', 'fixed')
+  await expectStyled(page)
   await button(page, 'Einstellungen verwalten').click()
   await expect(modal(page)).toBeVisible()
 })

@@ -10,7 +10,8 @@ export interface UseCookieConsentOptions {
 /**
  * Returns the active consent store: reactive state (`decided`, `preferences`,
  * `record`, `showBanner`, `showModal`) plus actions (`hydrate`, `saveConsent`,
- * `acceptAll`, `rejectAll`, `openModal`, `closeModal`, `isEnabled`).
+ * `acceptAll`, `rejectAll`, `openModal`, `closeModal`, `isEnabled`,
+ * `onWithdraw`).
  *
  * In a component's setup it also loads the visitor's saved choice on mount, so
  * a page doesn't need the banner for consent to be known there.

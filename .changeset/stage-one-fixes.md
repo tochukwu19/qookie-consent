@@ -1,7 +1,7 @@
 ---
-"@qookie-consent/core": minor
-"@qookie-consent/vue": minor
-"@qookie-consent/nuxt": minor
+"@qookie-consent/core": major
+"@qookie-consent/vue": major
+"@qookie-consent/nuxt": major
 ---
 
 Fix the problems found by testing the packages in real Nuxt and Astro apps.

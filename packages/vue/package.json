@@ -2,6 +2,23 @@
   "name": "@qookie-consent/vue",
   "version": "0.1.1",
   "description": "Vue 3 components and composable for Qookie cookie consent — works in Astro, Vite+Vue and Nuxt.",
+  "keywords": [
+    "vue",
+    "vue3",
+    "astro",
+    "cookie-consent",
+    "cookie-banner",
+    "cookies",
+    "consent",
+    "gdpr",
+    "ndpa",
+    "gaid",
+    "nigeria",
+    "privacy"
+  ],
+  "homepage": "https://github.com/tochukwu19/qookie-consent/tree/main/packages/vue#readme",
+  "bugs": "https://github.com/tochukwu19/qookie-consent/issues",
+  "license": "MIT",
   "type": "module",
   "repository": {
     "type": "git",
@@ -21,7 +38,8 @@
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "sideEffects": [
     "**/*.css"
@@ -46,8 +64,7 @@
     "vite": "^7.0.0",
     "vite-plugin-dts": "^4.5.4",
     "vitest": "^3.2.0",
-    "vue": "^3.5.33",
+    "vue": "^3.5.48",
     "vue-tsc": "^3.2.8"
-  },
-  "license": "MIT"
+  }
 }

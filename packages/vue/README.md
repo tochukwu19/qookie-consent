@@ -1,14 +1,17 @@
 # @qookie-consent/vue
 
-GDPR/NDPR cookie consent for **Astro, Vite + Vue, and any Vue 3 app**. Provides the
+Cookie consent for **Astro, Vite + Vue, and any Vue 3 app**, built with the GDPR and
+Nigeria's rules in mind ([what the defaults follow](https://github.com/tochukwu19/qookie-consent#what-the-defaults-follow)). Provides the
 `QookieBanner` / `QookieModal` components, a `useCookieConsent()` composable, and a
-`createQookie()` factory over the framework-agnostic [`@qookie-consent/core`](../core).
+`createQookie()` factory over the framework-agnostic [`@qookie-consent/core`](https://github.com/tochukwu19/qookie-consent/tree/main/packages/core).
 
-> On Nuxt? Use [`@qookie-consent/nuxt`](../nuxt) instead — it wraps this package with
+> On Nuxt? Use [`@qookie-consent/nuxt`](https://github.com/tochukwu19/qookie-consent/tree/main/packages/nuxt) instead — it wraps this package with
 > auto-imports, runtime config and SSR wiring.
 
-- No third-party runtime dependencies (Vue is a peer dependency)
-- Proof of consent, stale-config detection, cookie scanner — all from core
+![A shop's home page with the consent banner on the right. Reject all and Accept all look the same, with Manage below them.](https://raw.githubusercontent.com/tochukwu19/qookie-consent/main/docs/images/banner.png)
+
+- Adds no third-party code to your pages; Vue comes from your site
+- A consent record, expiry, policy versions and a cookie scanner — all from core
 - Works across Astro islands via a single shared store
 
 ## Installation
@@ -36,7 +39,7 @@ import '@qookie-consent/vue/style.css'
 import App from './App.vue'
 
 createApp(App)
-  .use(createQookie({ privacyPolicyPath: '/privacy' }))
+  .use(createQookie({ organization: 'Acme Ltd', privacyPolicyPath: '/privacy' }))
   .mount('#app')
 ```
 
@@ -80,6 +83,7 @@ export default defineConfig({
 import { createQookie } from '@qookie-consent/vue'
 
 export const qookie = createQookie({
+  organization: 'Acme Ltd',
   privacyPolicyPath: '/privacy-policy',
   // The saved choice loads once the first island that uses it has mounted.
   autoBootstrap: false,
@@ -116,16 +120,36 @@ Creates the consent store and returns a Vue plugin (`app.use(...)`).
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| `organization` | `string` | – | Who is responsible for the cookies. Named in the default text; set it. |
+| `layout` | `'right' \| 'left' \| 'center' \| 'bottom'` | `'right'` | Where the banner sits, see [Layouts](#layouts) |
+| `settingsButton` | `boolean` | `true` | Show a small button that reopens preferences whenever the banner is not showing |
+| `expiresAfterDays` | `number \| false` | `180` | Ask again after this many days. `false` never does |
+| `policyVersion` | `string` | – | Change it when your cookie policy changes, to ask everyone again |
 | `categories` | `CategoryConfig[]` | 4 defaults | Cookie categories shown in the modal |
 | `storageKey` | `string` | `'qookie:consent'` | localStorage key |
 | `legacyStorageKey` | `string` | – | An older key of your own to carry a decision over from, once. It must hold `{ decided, preferences }` with an answer for exactly your current categories; anything else is left alone and the visitor is asked. |
 | `privacyPolicyPath` | `string` | `'/privacy-policy'` | Banner hides on this path |
-| `auditEndpoint` | `string` | – | POST target for each `ConsentRecord` |
+| `auditEndpoint` | `string` | – | POST target for each `ConsentRecord`. Without it, the only copy is in the visitor's browser |
 | `declaredCookies` | `DeclaredCookie[]` | `[]` | Enables the cookie scanner |
 | `labels` | `QookieLabels` | `{}` | Override any UI string (i18n) |
-| `debug` | `boolean` | `false` | Log undeclared-cookie warnings |
+| `debug` | `boolean` | `false` | Log undeclared cookies, failed audit requests and a missing `organization` |
 | `version` | `string` | – | Recorded as the consent record's `bannerVersion` |
 | `autoBootstrap` | `boolean` | `true` | Run hydrate + scanner on the client immediately |
+
+### Layouts
+
+| `layout` | Where | Notes |
+|---|---|---|
+| `right` (default), `left` | A card half way down that side; across the middle on phones | The page stays usable |
+| `center` | A dialog in the middle | Blocks the page until the visitor answers. Escape closes it without recording an answer, and the next page load asks again |
+| `bottom` | A bar along the bottom | Nigeria's GAID 2025, Article 7(l), treats a notice at the bottom that may be ignored as a lack of transparency |
+
+<img src="https://raw.githubusercontent.com/tochukwu19/qookie-consent/main/docs/images/phone.png" width="260" alt="On a phone, the banner sits across the middle of the screen.">
+
+The settings button takes its name from `labels.settings`, then `labels.modal.title`, then
+"Cookie settings", and the default text tells visitors to look for that name. If you turn
+the button off, give them your own control with the same name, on every page: withdrawing
+must be as easy as agreeing.
 
 ## `useCookieConsent()`
 
@@ -142,7 +166,7 @@ const {
   showModal,    // Ref<boolean>
   categories,   // CategoryConfig[]
   acceptAll, rejectAll, saveConsent,
-  openModal, closeModal, isEnabled,
+  openModal, closeModal, isEnabled, onWithdraw,
 } = useCookieConsent()
 ```
 
@@ -158,19 +182,26 @@ Watch the choice. A plain `if` runs once, before the visitor has answered.
 import { watch } from 'vue'
 import { useCookieConsent } from '@qookie-consent/vue'
 
-const { isEnabled } = useCookieConsent()
+const { isEnabled, onWithdraw } = useCookieConsent()
 let loaded = false
 
 watch(() => isEnabled('analytics'), (enabled) => {
-  if (enabled && !loaded) {
-    loaded = true
-    loadAnalytics() // your code
-  } else if (!enabled && loaded) {
-    // A script that has run can't be unloaded, so start again without it.
-    window.location.reload()
-  }
+  if (!enabled || loaded) return
+  loaded = true
+  loadAnalytics() // your code
 }, { immediate: true })
+
+onWithdraw((categories) => {
+  if (!categories.includes('analytics')) return
+  // Delete what the script stored, with the path and domain it used.
+  document.cookie = '_analytics=; path=/; max-age=0'
+  // A script that has run can't be unloaded, so start again without it.
+  window.location.reload()
+})
 ```
+
+`onWithdraw` runs after the choice is saved and returns a function that unsubscribes.
+Inside a component, call that in `onUnmounted`.
 
 In Astro, put the same code in a `<script>` in your layout and take the store from
 your own file, so that it exists before you read it:
@@ -180,8 +211,8 @@ your own file, so that it exists before you read it:
   import { watch } from 'vue'
   import { qookie } from '../qookie'
 
-  const { isEnabled } = qookie.store
-  // …then the same watch as above
+  const { isEnabled, onWithdraw } = qookie.store
+  // …then the same code as above
 </script>
 ```
 
@@ -227,11 +258,12 @@ refs — use them directly in templates; add `.value` in plain `<script>`/`.ts`.
 
 ## Components
 
-- **`<QookieBanner>`** — fixed bottom bar with equal-weight Reject / Manage / Accept.
-  Hides on the privacy policy page, following vue-router when there is one and the
+- **`<QookieBanner>`** — the banner, the settings button and the dialog. Reject and Accept
+  look the same. Hides on the privacy policy page, following vue-router when there is one and the
   address bar when not. Props: `currentPath` (override that path) and `bootstrap`
   (set `false` when a host loads the saved choice itself). Supports a `#message`
-  slot for custom copy.
+  slot for custom copy; say who is responsible, what the cookies are for and how to
+  withdraw, because it replaces the default text that does.
 - **`<QookieModal>`** — per-category preferences in a native `<dialog>`. The banner
   renders it for you. Closes on Escape or a click outside.
 
@@ -249,12 +281,17 @@ stylesheet:
   --qookie-text: #111827;
   --qookie-muted: #6b7280;
   --qookie-border: #e5e7eb;
+  --qookie-toggle-off: #6b7280; /* keep 3:1 contrast with --qookie-bg */
   --qookie-radius: 6px;
 }
 ```
 
 The banner uses your site's own font. To use another, set `--qookie-font` and load
 that font yourself.
+
+## Changelog
+
+[CHANGELOG.md](https://github.com/tochukwu19/qookie-consent/blob/main/packages/vue/CHANGELOG.md)
 
 ## License
 

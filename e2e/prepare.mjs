@@ -14,7 +14,12 @@ import { appsDir, workDir } from './paths.mjs'
 const run = promisify(execFile)
 const here = dirname(fileURLToPath(import.meta.url))
 const packages = ['core', 'vue', 'nuxt']
-const apps = { nuxt: ['nuxt', 'build'], astro: ['astro', 'build'] }
+const apps = {
+  nuxt: { build: ['nuxt', 'build'] },
+  // The oldest Nuxt that packages/nuxt says it supports. The same app, on other versions.
+  nuxt3: { fixture: 'nuxt', build: ['nuxt', 'build'], versions: { nuxt: '3.13.0', 'vue-router': '4.6.5' } },
+  astro: { build: ['astro', 'build'] },
+}
 
 async function sh(cmd, args, cwd) {
   try {
@@ -38,18 +43,18 @@ async function pack(name) {
   return [`@qookie-consent/${name}`, `file:${hashed}`]
 }
 
-async function prepareApp(name, build, tarballs) {
+async function prepareApp(name, { fixture = name, build, versions = {} }, tarballs) {
   const dir = join(appsDir, name)
   // Keep node_modules between runs; everything else comes from the fixture.
   for (const entry of ['app', 'src', 'public', '.nuxt', '.output', 'dist', '.astro', 'pnpm-lock.yaml']) {
     rmSync(join(dir, entry), { recursive: true, force: true })
   }
-  cpSync(join(here, 'fixtures', name), dir, { recursive: true })
+  cpSync(join(here, 'fixtures', fixture), dir, { recursive: true })
 
   const manifestPath = join(dir, 'package.json')
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   for (const dep of Object.keys(manifest.dependencies)) {
-    if (tarballs[dep]) manifest.dependencies[dep] = tarballs[dep]
+    manifest.dependencies[dep] = tarballs[dep] ?? versions[dep] ?? manifest.dependencies[dep]
   }
   manifest.pnpm = { ...manifest.pnpm, overrides: tarballs }
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
@@ -60,4 +65,4 @@ async function prepareApp(name, build, tarballs) {
 }
 
 const tarballs = Object.fromEntries(await Promise.all(packages.map(pack)))
-await Promise.all(Object.entries(apps).map(([name, build]) => prepareApp(name, build, tarballs)))
+await Promise.all(Object.entries(apps).map(([name, app]) => prepareApp(name, app, tarballs)))

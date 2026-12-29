@@ -46,10 +46,10 @@
       </div>
 
       <div class="qookie-modal__footer">
-        <button type="button" class="qookie-modal__btn qookie-modal__btn--ghost" @click="rejectAll">
+        <button type="button" class="qookie-modal__btn" @click="rejectAll">
           {{ modalLabels.rejectAll ?? 'Reject all' }}
         </button>
-        <button type="button" class="qookie-modal__btn qookie-modal__btn--solid" @click="saveConsent({ ...draft })">
+        <button type="button" class="qookie-modal__btn" @click="saveConsent({ ...draft })">
           {{ modalLabels.savePreferences ?? 'Save preferences' }}
         </button>
       </div>
@@ -206,7 +206,8 @@ function toggle(key: string) {
   width: 44px;
   height: 24px;
   border-radius: 12px;
-  background: var(--qookie-border, #d1d5db);
+  /* Not --qookie-border: borders may be faint, but a switch must be seen (3:1). */
+  background: var(--qookie-toggle-off, #6b7280);
   border: none;
   cursor: pointer;
   padding: 0;
@@ -241,26 +242,28 @@ function toggle(key: string) {
 }
 
 .qookie-modal__footer {
-  display: flex;
-  flex-wrap: wrap;
+  /* Equal columns: Reject and Save look the same. */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
-  justify-content: flex-end;
   padding: 1rem 1.5rem;
   border-top: 1px solid var(--qookie-border, #e5e7eb);
   flex-shrink: 0;
 }
 
 .qookie-modal__btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem 1.25rem;
+  min-height: 2.25rem;
+  padding: 0.5rem 0.75rem;
   border-radius: var(--qookie-radius, 6px);
   font-family: inherit;
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
   cursor: pointer;
-  border: 1px solid var(--qookie-border, #d1d5db);
+  background: var(--qookie-accent, #226845);
+  color: var(--qookie-accent-fg, #ffffff);
+  border: 1px solid var(--qookie-accent, #226845);
   transition: opacity 0.15s;
 }
 
@@ -268,14 +271,9 @@ function toggle(key: string) {
   opacity: 0.85;
 }
 
-.qookie-modal__btn--ghost {
-  background: transparent;
-  color: var(--qookie-text, #374151);
-}
-
-.qookie-modal__btn--solid {
-  background: var(--qookie-accent, #226845);
-  color: var(--qookie-accent-fg, #ffffff);
-  border-color: var(--qookie-accent, #226845);
+@media (pointer: coarse) {
+  .qookie-modal__btn {
+    min-height: 44px;
+  }
 }
 </style>

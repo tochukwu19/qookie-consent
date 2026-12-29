@@ -1,7 +1,24 @@
 {
   "name": "@qookie-consent/nuxt",
   "version": "0.2.1",
-  "description": "GDPR/NDPR cookie consent module for Nuxt 3 and Nuxt 4",
+  "description": "Cookie consent for Nuxt, built with the GDPR and Nigeria's data protection rules in mind",
+  "keywords": [
+    "nuxt",
+    "nuxt-module",
+    "vue",
+    "cookie-consent",
+    "cookie-banner",
+    "cookies",
+    "consent",
+    "gdpr",
+    "ndpa",
+    "gaid",
+    "nigeria",
+    "privacy"
+  ],
+  "homepage": "https://github.com/tochukwu19/qookie-consent/tree/main/packages/nuxt#readme",
+  "bugs": "https://github.com/tochukwu19/qookie-consent/issues",
+  "license": "MIT",
   "type": "module",
   "repository": {
     "type": "git",
@@ -12,10 +29,15 @@
     "access": "public"
   },
   "exports": {
-    ".": "./dist/module.mjs"
+    ".": {
+      "types": "./dist/types.d.mts",
+      "import": "./dist/module.mjs"
+    }
   },
+  "main": "./dist/module.mjs",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "nuxt-module-build build",
@@ -25,22 +47,21 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@nuxt/kit": "^4.0.0",
     "@qookie-consent/core": "workspace:*",
     "@qookie-consent/vue": "workspace:*"
   },
   "devDependencies": {
-    "@nuxt/kit": "^3.13.0",
-    "@nuxt/module-builder": "1.0.2",
-    "@nuxt/schema": "^3.13.0",
-    "@nuxt/test-utils": "^3.14.0",
+    "@nuxt/module-builder": "1.0.4",
+    "@nuxt/schema": "^4.7.1",
     "@types/node": "^25.6.0",
-    "nuxt": "^3.13.0",
+    "nuxt": "^4.7.1",
     "typescript": "^5.6.0",
     "vitest": "^3.2.0",
-    "vue": "^3.5.33",
+    "vue": "^3.5.48",
     "vue-tsc": "^3.2.8"
   },
   "peerDependencies": {
-    "nuxt": "^3.0.0 || ^4.0.0"
+    "nuxt": "^3.13.0 || ^4.0.0"
   }
 }

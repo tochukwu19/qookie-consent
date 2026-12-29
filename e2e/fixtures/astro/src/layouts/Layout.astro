@@ -26,17 +26,15 @@ const { banner = true } = Astro.props
       import { watch } from 'vue'
       import { qookie } from '../qookie'
 
-      const { isEnabled } = qookie.store
-      let loaded = false
+      const { isEnabled, onWithdraw } = qookie.store
 
       watch(() => isEnabled('analytics'), (enabled) => {
-        if (enabled && !loaded) {
-          loaded = true
-          document.documentElement.dataset.analytics = 'loaded'
-        } else if (!enabled && loaded) {
-          window.location.reload()
-        }
+        if (enabled) document.documentElement.dataset.analytics = 'loaded'
       }, { immediate: true })
+
+      onWithdraw((categories) => {
+        if (categories.includes('analytics')) window.location.reload()
+      })
     </script>
   </body>
 </html>

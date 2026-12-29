@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@qookie-consent/nuxt": "workspace:*",
-    "nuxt": "^3.13.0",
-    "vue": "^3.5.33"
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.48"
   }
 }

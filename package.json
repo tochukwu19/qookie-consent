@@ -8,12 +8,12 @@
     "test": "pnpm -r --filter \"./packages/*\" test",
     "test:e2e": "node e2e/prepare.mjs && playwright test -c e2e/playwright.config.mjs",
     "dev:playground": "pnpm --filter @qookie-consent/nuxt dev:playground",
+    "screenshots": "pnpm build && pnpm --filter @qookie-consent/playground-nuxt build && node docs/screenshots.mjs",
     "changeset": "changeset",
-    "version-packages": "changeset version",
-    "release": "pnpm build && pnpm -r --filter \"./packages/*\" publish --access public --no-git-checks"
+    "version-packages": "changeset version"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.27.0",
+    "@changesets/cli": "^3.2.0",
     "@playwright/test": "1.66.1"
   },
   "pnpm": {
