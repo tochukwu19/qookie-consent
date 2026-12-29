@@ -27,7 +27,7 @@ function storeConsent(overrides: Partial<StoredConsent> = {}) {
     preferences: { necessary: true, analytics: true },
     record: {
       id: 'test-uuid',
-      timestamp: '2025-01-01T00:00:00.000Z',
+      timestamp: new Date().toISOString(),
       configHash: currentHash,
       bannerVersion: '0.1.1',
       preferences: { necessary: true, analytics: true },
@@ -91,7 +91,7 @@ describe('hydrate() — stale consent', () => {
     storeConsent({
       record: {
         id: 'old-id',
-        timestamp: '2025-01-01T00:00:00.000Z',
+        timestamp: new Date().toISOString(),
         configHash: 'stale-hash-abc',
         bannerVersion: '0.1.0',
         preferences: { necessary: true, analytics: true },

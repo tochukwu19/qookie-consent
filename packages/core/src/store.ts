@@ -4,10 +4,11 @@ import type {
   ConsentRecord,
   DeclaredCookie,
   QookieLabels,
+  QookieLayout,
   StoredConsent,
 } from './types'
 import { readConsent, writeConsent } from './storage'
-import { buildConsentRecord, isConsentStale } from './record'
+import { buildConsentRecord, isConsentStale, isExpired } from './record'
 import { coversCategories, migrateLegacyConsent } from './migrate'
 import { runScanner } from './scanner'
 
@@ -33,6 +34,19 @@ export interface ConsentStoreConfig {
   moduleVersion: string
   auditEndpoint?: string
   privacyPolicyPath?: string
+  /**
+   * Change this when your cookie policy changes, to ask every visitor again.
+   * Migrated decisions count only while it is unset.
+   */
+  policyVersion?: string
+  /** Ask again after this many days. Default 180. `false` never asks again. */
+  expiresAfterDays?: number | false
+  /** Who is responsible for the cookies. Named in the default text. */
+  organization?: string
+  /** Where the banner sits. Default `right`. */
+  layout?: QookieLayout
+  /** Show a button that reopens preferences once the banner is gone. Default true. */
+  settingsButton?: boolean
   labels?: QookieLabels
   declaredCookies?: DeclaredCookie[]
   /** When true, undeclared-cookie warnings are logged to the console. */
@@ -62,6 +76,11 @@ export interface ConsentStore {
   closeModal: () => void
   isEnabled: (key: string) => boolean
   /**
+   * Calls `callback` with the categories a visitor has just switched off, so you
+   * can delete cookies and stop scripts. Returns a function that unsubscribes.
+   */
+  onWithdraw: (callback: (categories: string[]) => void) => () => void
+  /**
    * Starts the cookie scanner (no-op when no cookies are declared or when not
    * in a browser). Returns a cleanup function, or undefined if nothing started.
    */
@@ -81,12 +100,19 @@ export const defaultCategories: CategoryConfig[] = [
   { key: 'marketing', label: 'Marketing', description: 'Used to deliver relevant advertisements.', required: false },
 ]
 
+/** The French regulator (CNIL) calls keeping a choice for six months good practice. */
+export const defaultExpiryDays = 180
+
 /**
  * Builds a framework-neutral consent store. Pass a reactive `ref` factory
  * (e.g. Vue's `ref`) so the returned state is reactive in the host framework.
  */
 export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory): ConsentStore {
-  const { categories, storageKey, legacyStorageKey, auditEndpoint, moduleVersion } = config
+  const {
+    categories, storageKey, legacyStorageKey, auditEndpoint, moduleVersion, policyVersion,
+    expiresAfterDays = defaultExpiryDays,
+  } = config
+  const withdrawListeners = new Set<(categories: string[]) => void>()
 
   const decided = ref<boolean>(false)
   const preferences = ref<ConsentPreferences>(defaultPreferences(categories))
@@ -101,14 +127,18 @@ export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory):
     )
   }
 
-  /** A saved decision counts only if it was made about today's categories. */
+  /** A saved decision counts only if it is recent and about today's policy. */
   function readCurrent(): StoredConsent | null {
     const stored = readConsent(storageKey)
     if (!stored?.decided) return null
-    const current = stored.record
-      ? !isConsentStale(stored.record, categories)
-      : coversCategories(stored.preferences, categories)
-    return current ? stored : null
+
+    const { record, preferences, migratedAt } = stored
+    const stale = record
+      ? isConsentStale(record, categories, policyVersion)
+      : !!policyVersion || !coversCategories(preferences, categories)
+    const expired = expiresAfterDays !== false
+      && isExpired(record ? record.timestamp : migratedAt, expiresAfterDays)
+    return stale || expired ? null : stored
   }
 
   function hydrate() {
@@ -124,7 +154,12 @@ export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory):
 
   function saveConsent(prefs: ConsentPreferences) {
     const saved = complete(prefs, preferences.value)
-    const r = buildConsentRecord(saved, categories, moduleVersion)
+    const r = buildConsentRecord(saved, categories, moduleVersion, policyVersion)
+
+    // An expired choice counts too: what it allowed is still in the browser.
+    const before = readConsent(storageKey)?.preferences
+    const withdrawn = Object.keys(saved)
+      .filter(key => !saved[key] && (preferences.value[key] || before?.[key]))
 
     decided.value = true
     preferences.value = saved
@@ -144,7 +179,22 @@ export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory):
         body: JSON.stringify(r),
         // Sites reload the page on withdrawal, which would cancel the request.
         keepalive: true,
-      }).catch(() => {})
+      }).then((response) => {
+        if (!response.ok) throw new Error(`status ${response.status}`)
+      }).catch((error) => {
+        if (config.debug) console.warn('[Qookie] The audit endpoint did not accept the consent record:', error)
+      })
+    }
+
+    // Last, because sites reload the page here.
+    if (withdrawn.length > 0) {
+      for (const listener of [...withdrawListeners]) {
+        try {
+          listener(withdrawn)
+        } catch (error) {
+          console.error('[Qookie] An onWithdraw callback failed:', error)
+        }
+      }
     }
   }
 
@@ -186,6 +236,12 @@ export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory):
     openModal: () => { showModal.value = true },
     closeModal: () => { showModal.value = false },
     isEnabled: (key: string) => preferences.value[key] ?? false,
+    onWithdraw(callback) {
+      // On a server nobody withdraws, and a shared store would keep every callback.
+      if (typeof window === 'undefined') return () => {}
+      withdrawListeners.add(callback)
+      return () => { withdrawListeners.delete(callback) }
+    },
     startScanner,
   }
 }

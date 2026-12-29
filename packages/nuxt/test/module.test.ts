@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import pkg from '../package.json'
 
 // Mock @nuxt/kit so defineNuxtModule returns the definition verbatim and the
 // registration helpers become spies we can assert on.
@@ -50,10 +52,13 @@ beforeEach(() => {
 })
 
 describe('module meta + defaults', () => {
-  it('uses the qookie config key and supports Nuxt 3 + 4', () => {
+  it('uses the qookie config key', () => {
     expect(mod.meta.configKey).toBe('qookie')
-    expect(mod.meta.compatibility.nuxt).toContain('^3.0.0')
-    expect(mod.meta.compatibility.nuxt).toContain('^4.0.0')
+  })
+
+  it('gives Nuxt the same name and version range as npm', () => {
+    expect(mod.meta.name).toBe(pkg.name)
+    expect(mod.meta.compatibility.nuxt).toBe(pkg.peerDependencies.nuxt)
   })
 
   it('has no categories in its defaults, which Nuxt would add to the site\'s own', () => {
@@ -96,6 +101,21 @@ describe('runtime config', () => {
     expect(cfg.storageKey).toBe('qookie:consent')
     expect(cfg.moduleVersion).toBeTruthy()
     expect(cfg.labels).toEqual({})
+  })
+
+  // Nuxt replaces a runtime value from the environment only if the key exists.
+  it.each(['organization', 'policyVersion', 'layout', 'settingsButton', 'expiresAfterDays'])('always defines %s', (key) => {
+    const cfg = runSetup().options.runtimeConfig.public.qookie as Record<string, unknown>
+    expect(cfg[key]).toBeDefined()
+  })
+
+  // The plugin copies options to the store by hand, so a new one is easily lost.
+  it('has a line in the plugin for every runtime option', () => {
+    const plugin = readFileSync(new URL('../src/runtime/plugins/cookie.ts', import.meta.url), 'utf8')
+    const { loadPoppins: _, ...options } = mod.defaults
+    for (const key of [...Object.keys(options), 'legacyStorageKey', 'categories', 'labels', 'moduleVersion']) {
+      expect(plugin).toContain(`${key}: config.${key}`)
+    }
   })
 
   it('does not leak the build-only font options into runtime config', () => {

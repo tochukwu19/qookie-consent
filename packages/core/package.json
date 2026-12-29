@@ -2,6 +2,20 @@
   "name": "@qookie-consent/core",
   "version": "0.1.0",
   "description": "Framework-agnostic core for Qookie cookie consent (types, storage, consent record, scanner, store).",
+  "keywords": [
+    "cookie-consent",
+    "cookie-banner",
+    "cookies",
+    "consent",
+    "gdpr",
+    "ndpa",
+    "gaid",
+    "nigeria",
+    "privacy"
+  ],
+  "homepage": "https://github.com/tochukwu19/qookie-consent/tree/main/packages/core#readme",
+  "bugs": "https://github.com/tochukwu19/qookie-consent/issues",
+  "license": "MIT",
   "type": "module",
   "repository": {
     "type": "git",
@@ -21,7 +35,8 @@
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "unbuild",
@@ -34,6 +49,5 @@
     "typescript": "^5.6.0",
     "unbuild": "^3.0.0",
     "vitest": "^3.2.0"
-  },
-  "license": "MIT"
+  }
 }

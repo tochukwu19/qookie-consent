@@ -4,7 +4,7 @@ Assessed 29 December 2026 against `main` (b477e19) and the published packages: c
 
 **Verdict: 4/10 today, and worth finishing at a small scope.** The structure is sound. What visitors and developers actually touch has serious bugs, and the tests can't see them. The recommendation is to list it on nuxt.com after stage 4. A shorter route is given under stage 5.
 
-**Status:** stage 1 is written and tested locally (29 December 2026), but not released. The scores and findings below describe the code before it.
+**Status (29 December 2026):** stage 1 is merged to `main`. Stages 2 and 3 are written and tested locally. Nothing is released. The scores and findings below describe the code before all three.
 
 ## Scores
 
@@ -90,22 +90,44 @@ This is a developer's reading of the texts, not legal advice.
 3. Fix storage failures, `saveConsent` merging, and modal focus, Escape and scroll.
 4. Correct the README setup steps (finding 12) and replace the gating examples. On Nuxt, `useScriptTriggerConsent` from Nuxt Scripts with `consent: computed(() => isEnabled('analytics'))` handled a change of mind in a reviewer's test. Withdrawing still needs a reload.
 
-### Stage 2: make it true to its claim
+### Stage 2: make it true to its claim (done, not released)
+
+The defaults now are: a card on the right, a "Cookie settings" button once the banner is gone, and consent that expires after 180 days. What changes for existing sites is listed in `.changeset/stage-two-rules.md`. `bottom` is still offered, with a warning that Article 7(l) speaks against it. `pnpm test:e2e` covers all of it: 27 of its 71 tests fail on the stage 1 code.
+
 1. Add centre and side layouts, and make one of them the default.
 2. Name the organisation and explain how to withdraw in the default text.
 3. Add consent expiry and a policy version that asks again when changed.
 4. Style Reject and Accept alike, make switched-off toggles easier to see (their grey is too close to the background), add an "on withdrawal" hook, and reword the claims above.
 
-### Stage 3: get the package ready
-1. Fix the package metadata listed above, add keywords, and take the Nuxt versions out of the description.
-2. Add a changelog and screenshots, and move development to Nuxt 4.
-3. Prepare the release workflow for npm trusted publishing, but don't create the trusted publishers yet. The `NPM_TOKEN` dates from 14 July 2026 and npm caps write tokens at 90 days, so it has almost certainly expired. npm also removes direct publishing by token in January 2027. The workflow needs npm 11.5.1 and Node 22.14 or later.
+### Stage 3: get the package ready (done, not released)
+
+1. **Package details.** Licence, keywords and links in all three packages. `@nuxt/kit` is a real dependency, and `meta.name` is `@qookie-consent/nuxt`. The supported range is now what was tested: Nuxt 3.13.0, 3.21.11, 4.0.0 and 4.7.1. A fresh install of Nuxt 4.0.0 can't serve its own built files, with or without Qookie.
+2. **Nuxt 4, changelogs, images.** Development and the playground run on Nuxt 4.7. The browser tests also run the packed module on Nuxt 3.13.0, the oldest supported version. Each package has a `CHANGELOG.md`. `pnpm screenshots` retakes the README images.
+3. **Release workflow.** It uses Changesets 3 and no npm token. Tests, packing and publishing are separate jobs, and only the publish job can ask npm for access. The versions, tags and packed files were rehearsed on a laptop, in a copy, with `pack` and `npm publish --dry-run`. `release.yml` itself has never run on GitHub: it was only checked against GitHub's workflow schema, and a PR runs only `ci.yml`. Its first real run is the merge to `main`, and the login to npm can only be proved by the first real publish.
+4. **GitHub setting.** "Allow GitHub Actions to create and approve pull requests" is on.
+
+The changesets now say `major`, so that the next release is 1.0.0 and not 0.3.0.
 
 ### Stage 4: release and prove it
-1. On release day, the owner creates a trusted publisher for each of the three packages on npmjs.com and allows direct `npm publish`. New ones only allow staged publishing by default, and they expire unless the first publish succeeds within 2 days.
-2. Publish `1.0.0-rc` under the `next` tag first. This also tests publishing with pnpm and Changesets, which hasn't been tried with trusted publishing.
-3. Run the same browser tests against the published release candidate, then use it fully on one real site.
-4. Release 1.0.
+
+After stages 2 and 3 are on `main`, the workflow opens a PR called "chore: version packages". **Merging that PR publishes, so leave it open until step 3.**
+
+1. Ask for a release candidate: run `pnpm changeset pre enter rc` on a branch, commit `.changeset/pre.json` and merge it. The version PR then changes from 1.0.0 to `1.0.0-rc.0`, which goes out under npm's `rc` tag. (An earlier version of this plan said `next`. Changesets uses one word for both the version and the tag.)
+2. On release day, the owner adds a trusted publisher to each of the three packages on npmjs.com (package → Settings → Trusted publishing → GitHub Actions):
+
+   | Field | Value |
+   |---|---|
+   | Organization or user | `tochukwu19` |
+   | Repository | `qookie-consent` |
+   | Workflow filename | `release.yml` |
+   | Environment name | leave empty |
+   | Allowed actions | tick `npm publish`; new ones only allow staged publishing |
+
+   npm doesn't check these when they are saved, and they expire unless the first publish succeeds within 2 days.
+3. Merge the version PR. Check that the three packages, their tags and the GitHub releases appear.
+4. Run the browser tests against the published release candidate, then use it fully on one real site.
+5. Release 1.0: run `pnpm changeset pre exit` on a branch, commit, merge, then merge the new version PR.
+6. Clean up: delete the `NPM_TOKEN` secret on GitHub and the token on npmjs.com, and replace the repository description, which still says NDPR and Nuxt 3.
 
 ### Stage 5: list it on nuxt.com
 1. From a fork of `nuxt/modules`: `pnpm sync qookie tochukwu19/qookie-consent#main/packages/nuxt`, then set `category: Security`.

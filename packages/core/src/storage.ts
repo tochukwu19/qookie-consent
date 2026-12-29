@@ -23,12 +23,15 @@ function isRecord(value: unknown): value is ConsentRecord {
  * Reads and parses a consent decision (`{ decided, preferences }`), or returns
  * null when it is missing, unreadable or not in that shape.
  */
-export function readDecision(key: string): { decided: boolean, preferences: ConsentPreferences, record?: unknown } | null {
+export function readDecision(
+  key: string,
+): { decided: boolean, preferences: ConsentPreferences, record?: unknown, migratedAt?: unknown } | null {
   if (typeof window === 'undefined') return null
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (!isObject(value) || typeof value.decided !== 'boolean' || !isPreferences(value.preferences)) return null
-    return { decided: value.decided, preferences: value.preferences, record: value.record }
+    const { decided, preferences, record, migratedAt } = value
+    return { decided, preferences, record, migratedAt }
   } catch {
     return null
   }
@@ -38,9 +41,11 @@ export function readDecision(key: string): { decided: boolean, preferences: Cons
 export function readConsent(key: string): StoredConsent | null {
   const stored = readDecision(key)
   if (!stored) return null
-  const { decided, preferences, record = null } = stored
+  const { decided, preferences, record = null, migratedAt } = stored
   if (record !== null && !isRecord(record)) return null
-  return { decided, preferences, record }
+  return typeof migratedAt === 'string'
+    ? { decided, preferences, record, migratedAt }
+    : { decided, preferences, record }
 }
 
 /**

@@ -1,20 +1,34 @@
-# Changesets
+# Changes and releases
 
-This directory is managed by [Changesets](https://github.com/changesets/changesets).
-
-To record a change for the next release, run:
+Qookie uses [Changesets](https://changesets.dev). To record a change for the next release, run:
 
 ```bash
 pnpm changeset
 ```
 
-Pick the affected packages (`@qookie-consent/core`, `@qookie-consent/vue`, `@qookie-consent/nuxt`) and the
-bump type (patch / minor / major), and write a short summary. The generated
-markdown file should be committed alongside your change.
+Pick the packages and the bump (patch, minor or major), describe the change for the people who
+use them, and commit the file it creates here with your work.
 
-On merge to `main`, the release workflow opens (or updates) a "Version Packages"
-PR that applies the pending changesets; merging that PR publishes the bumped
-packages to npm.
+## What happens on `main`
 
-Private packages (the playgrounds and the monorepo root) are skipped
-automatically.
+Each push to `main` runs the tests in [release.yml](../.github/workflows/release.yml), and then:
+
+- **There are changesets:** a PR called "chore: version packages" is opened or updated. It
+  raises the versions and writes the changelogs.
+- **That PR was merged:** the packages are built, published to npm and tagged, and a GitHub
+  release is made for each.
+
+**Merging the version PR is what publishes**, so leave it open until you want a release.
+
+## How npm knows it is us
+
+There is no npm token. npm trusts this repository's `release.yml` through
+[trusted publishing](https://docs.npmjs.com/trusted-publishers), which each package has to be
+set up for once on npmjs.com. The first release still needs that:
+[docs/plan-1.0.md](../docs/plan-1.0.md), stage 4.
+
+## Release candidates
+
+`pnpm changeset pre enter rc` makes the versions that follow `1.0.0-rc.0`, `1.0.0-rc.1` and so
+on, under npm's `rc` tag, so nobody gets one by accident. `pnpm changeset pre exit` goes back to
+normal versions. Commit what each command changes.

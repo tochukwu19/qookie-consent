@@ -25,7 +25,8 @@ export function migrateLegacyConsent(
   if (!legacy?.decided || !coversCategories(legacy.preferences, categories)) return null
 
   const { decided, preferences } = legacy
-  if (!writeConsent(newKey, { decided, preferences, record: null })) return null
+  const migratedAt = new Date().toISOString()
+  if (!writeConsent(newKey, { decided, preferences, record: null, migratedAt })) return null
   clearConsent(legacyKey)
   return { decided, preferences }
 }

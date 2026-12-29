@@ -49,19 +49,18 @@ describe('QookieBanner', () => {
     expect(mountBanner().findAll('.qookie-banner__btn')).toHaveLength(3)
   })
 
-  it('Reject all and Accept all share the base class but differ by modifier (equal prominence)', () => {
-    const [reject, , accept] = mountBanner().findAll('.qookie-banner__btn')
-    expect(reject.classes()).toContain('qookie-banner__btn')
-    expect(accept.classes()).toContain('qookie-banner__btn')
-    const rejectMod = reject.classes().find(c => c.includes('--'))
-    const acceptMod = accept.classes().find(c => c.includes('--'))
-    expect(rejectMod).not.toBe(acceptMod)
+  // Their computed styles and sizes are compared in a browser by e2e/.
+  it('styles Reject all and Accept all with the same classes', () => {
+    const [reject, accept] = mountBanner().findAll('.qookie-banner__btn')
+    expect(reject.text()).toBe('Reject all')
+    expect(accept.text()).toBe('Accept all')
+    expect(reject.classes()).toEqual(accept.classes())
   })
 
   it('calls acceptAll when Accept all is clicked', async () => {
     const spy = vi.spyOn(store, 'acceptAll')
     const wrapper = mountBanner()
-    await wrapper.findAll('.qookie-banner__btn').at(2)!.trigger('click')
+    await wrapper.findAll('.qookie-banner__btn').at(1)!.trigger('click')
     expect(spy).toHaveBeenCalledOnce()
   })
 
@@ -75,7 +74,7 @@ describe('QookieBanner', () => {
   it('calls openModal when Manage is clicked', async () => {
     const spy = vi.spyOn(store, 'openModal')
     const wrapper = mountBanner()
-    await wrapper.findAll('.qookie-banner__btn').at(1)!.trigger('click')
+    await wrapper.findAll('.qookie-banner__btn').at(2)!.trigger('click')
     expect(spy).toHaveBeenCalledOnce()
   })
 
@@ -92,8 +91,24 @@ describe('QookieBanner', () => {
 })
 
 describe('QookieBanner — default labels', () => {
-  it('renders the default message text', () => {
-    expect(mountBanner().text()).toContain('We use cookies to improve your experience.')
+  const text = () => mountBanner().find('.qookie-banner__text').text()
+
+  it('says who is responsible, what the cookies are for and how to withdraw', () => {
+    setupStore({ organization: 'Acme Ltd' })
+    expect(text()).toContain('Acme Ltd uses cookies to run this site and, if you agree, for: Analytics, Functional, Marketing.')
+    expect(text()).toContain('You can change or withdraw your choice at any time under “Cookie settings”.')
+  })
+
+  it('still reads well without an organisation or optional categories', () => {
+    setupStore({ categories: defaultCategories.filter(c => c.required) })
+    expect(text()).toContain('This site uses cookies to work. You can')
+  })
+
+  it('names the settings button as the site does', () => {
+    setupStore({ labels: { modal: { title: 'Your cookies' } } })
+    expect(text()).toContain('under “Your cookies”')
+    setupStore({ labels: { modal: { title: 'Your cookies' }, settings: 'Privacy' } })
+    expect(text()).toContain('under “Privacy”')
   })
 
   it('renders the default Learn more link text', () => {
@@ -101,7 +116,7 @@ describe('QookieBanner — default labels', () => {
   })
 
   it('renders the default button labels', () => {
-    const [reject, manage, accept] = mountBanner().findAll('.qookie-banner__btn')
+    const [reject, accept, manage] = mountBanner().findAll('.qookie-banner__btn')
     expect(reject.text()).toBe('Reject all')
     expect(manage.text()).toBe('Manage')
     expect(accept.text()).toBe('Accept all')
@@ -121,7 +136,7 @@ describe('QookieBanner — custom labels', () => {
 
   it('renders custom button labels', () => {
     setupStore({ labels: { banner: { acceptAll: 'Tout accepter', rejectAll: 'Tout refuser', manage: 'Gérer' } } })
-    const [reject, manage, accept] = mountBanner().findAll('.qookie-banner__btn')
+    const [reject, accept, manage] = mountBanner().findAll('.qookie-banner__btn')
     expect(reject.text()).toBe('Tout refuser')
     expect(manage.text()).toBe('Gérer')
     expect(accept.text()).toBe('Tout accepter')
@@ -137,7 +152,7 @@ describe('QookieBanner — #message slot', () => {
 
   it('slot content replaces the default message text', () => {
     const wrapper = mountBanner({ slots: { message: '<span>Wij gebruiken cookies.</span>' } })
-    expect(wrapper.text()).not.toContain('We use cookies to improve your experience.')
+    expect(wrapper.text()).not.toContain('uses cookies')
     expect(wrapper.text()).toContain('Wij gebruiken cookies.')
   })
 })
@@ -200,15 +215,15 @@ describe('QookieBanner — preferences dialog', () => {
 
 describe('QookieBanner — accessibility and attributes', () => {
   it('is a labelled region, not a modal dialog', () => {
-    const banner = mountBanner().find('.qookie-banner')
+    const banner = mountBanner({ attachTo: document.body }).find('.qookie-banner')
     expect(banner.attributes('role')).toBe('region')
-    expect(banner.attributes('aria-label')).toBe('Cookie consent')
-    expect(banner.attributes('aria-modal')).toBeUndefined()
+    expect(document.getElementById(banner.attributes('aria-labelledby')!)?.textContent).toBe('Cookie consent')
+    expect(banner.element.tagName).toBe('DIV')
   })
 
   it('takes a translated label', () => {
-    setupStore({ labels: { banner: { ariaLabel: 'Cookie-Einwilligung' } } })
-    expect(mountBanner().find('.qookie-banner').attributes('aria-label')).toBe('Cookie-Einwilligung')
+    setupStore({ labels: { banner: { title: 'Cookie-Einwilligung' } } })
+    expect(mountBanner().find('.qookie-banner__title').text()).toBe('Cookie-Einwilligung')
   })
 
   it('passes class and other attributes to the banner', () => {
@@ -222,5 +237,75 @@ describe('QookieBanner — accessibility and attributes', () => {
     mountBanner()
     await nextTick()
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('@qookie-consent/vue/style.css'))
+  })
+
+  it('asks a developer to name the organisation, unless the site wrote its own text', async () => {
+    const warned = async (options: QookieOptions, mountOptions = {}) => {
+      setupStore(options)
+      vi.mocked(console.warn).mockClear()
+      mountBanner(mountOptions)
+      await nextTick()
+      return vi.mocked(console.warn).mock.calls.some(([text]) => text.includes('organization'))
+    }
+    expect(await warned({ debug: true })).toBe(true)
+    expect(await warned({})).toBe(false)
+    expect(await warned({ debug: true, organization: 'Acme Ltd' })).toBe(false)
+    expect(await warned({ debug: true, labels: { banner: { message: 'Hallo' } } })).toBe(false)
+    expect(await warned({ debug: true }, { slots: { message: 'Hallo' } })).toBe(false)
+  })
+})
+
+describe('QookieBanner — layouts', () => {
+  it('sits on the right unless told otherwise', () => {
+    expect(mountBanner().find('.qookie-banner').classes()).toContain('qookie-banner--right')
+    setupStore({ layout: 'bottom' })
+    expect(mountBanner().find('.qookie-banner').classes()).toContain('qookie-banner--bottom')
+  })
+
+  it('is an open modal dialog in the centre, and closing it is not an answer', async () => {
+    store = setupStore({ layout: 'center' })
+    const wrapper = mountBanner()
+    await nextTick()
+    const dialog = wrapper.find<HTMLDialogElement>('dialog.qookie-banner')
+    expect(dialog.element.open).toBe(true)
+    dialog.element.close()
+    await nextTick()
+    expect(wrapper.find('.qookie-banner').exists()).toBe(false)
+    expect(store.decided.value).toBe(false)
+    expect(wrapper.find('.qookie-settings').exists()).toBe(true)
+  })
+
+  it('shows the dialog again on return from the policy page', async () => {
+    store = setupStore({ layout: 'center' })
+    const wrapper = mountBanner({ props: { bootstrap: false, currentPath: '/' } })
+    await wrapper.setProps({ currentPath: '/privacy-policy' })
+    expect(wrapper.find('.qookie-banner').exists()).toBe(false)
+    await wrapper.setProps({ currentPath: '/' })
+    expect(wrapper.find('.qookie-banner').exists()).toBe(true)
+  })
+})
+
+describe('QookieBanner — settings button', () => {
+  const settings = (mountOptions = {}) => mountBanner(mountOptions).find('.qookie-settings')
+
+  it('is there whenever the banner is not, once the saved choice is known', () => {
+    expect(settings().exists()).toBe(false)
+    expect(settings({ props: { bootstrap: false, currentPath: '/privacy-policy' } }).exists()).toBe(true)
+    store.showBanner.value = false
+    expect(settings().exists()).toBe(false)
+    store.acceptAll()
+    expect(settings().exists()).toBe(true)
+  })
+
+  it('opens preferences', async () => {
+    store.acceptAll()
+    await settings().trigger('click')
+    expect(store.showModal.value).toBe(true)
+  })
+
+  it('can be turned off', () => {
+    store = setupStore({ settingsButton: false })
+    store.acceptAll()
+    expect(settings().exists()).toBe(false)
   })
 })

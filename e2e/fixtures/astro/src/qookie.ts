@@ -3,6 +3,7 @@ import { createQookie } from '@qookie-consent/vue'
 export const qookie = createQookie({
   privacyPolicyPath: '/privacy-policy',
   autoBootstrap: false,
+  layout: 'left',
   categories: [
     { key: 'necessary', label: 'Unbedingt erforderlich', description: 'Für den Betrieb der Website.', required: true },
     { key: 'analytics', label: 'Datenverkehrsanalyse', description: 'Wie Besucher die Website nutzen.' },
@@ -11,7 +12,8 @@ export const qookie = createQookie({
   // Long labels on purpose: these overflowed small screens.
   labels: {
     banner: {
-      message: 'Wir verwenden Cookies, um Ihre Erfahrung zu verbessern.',
+      title: 'Ihre Cookie-Auswahl',
+      message: 'Die Muster GmbH verwendet Cookies für den Betrieb dieser Website und, mit Ihrer Einwilligung, für Datenverkehrsanalyse und Werbung. Sie können Ihre Auswahl jederzeit unter „Cookie-Einstellungen“ ändern oder widerrufen.',
       learnMore: 'Mehr erfahren',
       rejectAll: 'Alle Cookies ablehnen',
       manage: 'Einstellungen verwalten',

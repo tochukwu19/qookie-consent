@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module'
 import { defineNuxtModule, addPlugin, addComponent, addImports, createResolver } from '@nuxt/kit'
-import { defaultCategories, type CategoryConfig } from '@qookie-consent/core'
+import type { NuxtModule } from 'nuxt/schema'
+import { defaultCategories, defaultExpiryDays, type CategoryConfig } from '@qookie-consent/core'
 import pkg from '../package.json'
 import type { ModuleOptions, RuntimeModuleOptions } from './runtime/types'
 
@@ -11,6 +12,7 @@ export type {
   ConsentPreferences,
   ConsentRecord,
   QookieLabels,
+  QookieLayout,
 } from '@qookie-consent/core'
 
 const GOOGLE_FONTS_URL =
@@ -20,17 +22,23 @@ function uniqueByKey(categories: CategoryConfig[]): CategoryConfig[] {
   return categories.filter((c, i) => categories.findIndex(other => other.key === c.key) === i)
 }
 
-export default defineNuxtModule<ModuleOptions>({
+const qookie: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   meta: {
-    name: 'qookie-nuxt',
+    name: '@qookie-consent/nuxt',
     configKey: 'qookie',
-    compatibility: { nuxt: '^3.0.0 || ^4.0.0' },
+    compatibility: { nuxt: '^3.13.0 || ^4.0.0' },
   },
   // No default categories here: Nuxt merges lists, so they would be added to the
   // site's own list instead of being replaced by it. See setup().
   defaults: {
     storageKey: 'qookie:consent',
     privacyPolicyPath: '/privacy-policy',
+    // Empty means unset. A NUXT_PUBLIC_QOOKIE_* variable needs a value to replace.
+    organization: '',
+    policyVersion: '',
+    layout: 'right',
+    settingsButton: true,
+    expiresAfterDays: defaultExpiryDays,
     declaredCookies: [],
     auditEndpoint: undefined,
     loadPoppins: false,
@@ -87,3 +95,5 @@ export default defineNuxtModule<ModuleOptions>({
     addImports({ name: 'useCookieConsent', as: 'useCookieConsent', from: '@qookie-consent/vue' })
   },
 })
+
+export default qookie

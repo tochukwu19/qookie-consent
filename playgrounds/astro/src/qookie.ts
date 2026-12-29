@@ -4,6 +4,7 @@ import { createQookie } from '@qookie-consent/vue'
 // autoBootstrap is off — the first island that uses the store loads the saved
 // choice once it has mounted.
 export const qookie = createQookie({
+  organization: 'Acme Ltd',
   privacyPolicyPath: '/privacy-policy',
   debug: true,
   declaredCookies: [

@@ -32,7 +32,8 @@ describe('migrateLegacyConsent', () => {
   it('moves the decision and invents no consent record for it', () => {
     store[OLD] = JSON.stringify(legacy)
     expect(migrate()).toEqual(legacy)
-    expect(JSON.parse(store[NEW])).toEqual({ ...legacy, record: null })
+    // Dated, because without a record nothing else says when it expires.
+    expect(JSON.parse(store[NEW])).toEqual({ ...legacy, record: null, migratedAt: expect.stringMatching(/^\d{4}-/) })
     expect(store[OLD]).toBeUndefined()
   })
 

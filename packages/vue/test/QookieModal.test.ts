@@ -64,14 +64,14 @@ describe('QookieModal', () => {
     const spy = vi.spyOn(store, 'saveConsent')
     const wrapper = mountModal()
     await wrapper.findAll('.qookie-modal__toggle').at(1)!.trigger('click')
-    await wrapper.find('.qookie-modal__btn--solid').trigger('click')
+    await wrapper.findAll('.qookie-modal__btn').at(1)!.trigger('click')
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ analytics: true }))
   })
 
   it('Reject all calls rejectAll', async () => {
     const spy = vi.spyOn(store, 'rejectAll')
     const wrapper = mountModal()
-    await wrapper.find('.qookie-modal__btn--ghost').trigger('click')
+    await wrapper.findAll('.qookie-modal__btn').at(0)!.trigger('click')
     expect(spy).toHaveBeenCalledOnce()
   })
 
@@ -117,11 +117,11 @@ describe('QookieModal — default labels', () => {
   })
 
   it('renders the default Save preferences label', () => {
-    expect(mountModal().find('.qookie-modal__btn--solid').text()).toBe('Save preferences')
+    expect(mountModal().findAll('.qookie-modal__btn').at(1)!.text()).toBe('Save preferences')
   })
 
   it('renders the default Reject all label', () => {
-    expect(mountModal().find('.qookie-modal__btn--ghost').text()).toBe('Reject all')
+    expect(mountModal().findAll('.qookie-modal__btn').at(0)!.text()).toBe('Reject all')
   })
 
   it('close button has the default aria-label', () => {
@@ -137,12 +137,12 @@ describe('QookieModal — custom labels', () => {
 
   it('renders a custom Save preferences label', () => {
     setupStore({ labels: { modal: { savePreferences: 'Sauvegarder' } } })
-    expect(mountModal().find('.qookie-modal__btn--solid').text()).toBe('Sauvegarder')
+    expect(mountModal().findAll('.qookie-modal__btn').at(1)!.text()).toBe('Sauvegarder')
   })
 
   it('renders a custom Reject all label', () => {
     setupStore({ labels: { modal: { rejectAll: 'Tout refuser' } } })
-    expect(mountModal().find('.qookie-modal__btn--ghost').text()).toBe('Tout refuser')
+    expect(mountModal().findAll('.qookie-modal__btn').at(0)!.text()).toBe('Tout refuser')
   })
 
   it('renders a custom close aria-label', () => {

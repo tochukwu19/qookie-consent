@@ -1,4 +1,4 @@
-import { banner, blockStorage, button, expect, expectInsideViewport, modal, stored, test } from './helpers.mjs'
+import { banner, blockStorage, button, contrast, daysAgo, editStored, expect, expectInsideViewport, expectSameLook, expectStyled, modal, settingsButton, stored, test } from './helpers.mjs'
 import { urls } from '../playwright.config.mjs'
 
 test.use({ baseURL: urls.nuxt })
@@ -66,6 +66,7 @@ test.describe('changing your mind', () => {
     await page.goto('/')
     await button(page, 'Reject all').click()
     await expect(page.locator('#decided')).toHaveText('true')
+    await expect(banner(page)).toBeHidden() // it slides out, and has the same button names
     expect(await runs()).toBe(0)
 
     await page.locator('#settings').click()
@@ -77,6 +78,7 @@ test.describe('changing your mind', () => {
     await button(page, 'Reject all').click()
     await expect.poll(runs).toBe(0)
     await expect(page.locator('#analytics')).toHaveText('false')
+    expect(await page.evaluate(() => document.cookie)).not.toContain('_analytics')
   })
 
   test('a partial saveConsent keeps required categories on', async ({ page }) => {
@@ -93,6 +95,86 @@ test.describe('changing your mind', () => {
     await expect(banner(page)).toBeVisible()
     await page.locator('#in-handler').click()
     await expect(modal(page)).toBeVisible()
+  })
+})
+
+test.describe('what the visitor is told', () => {
+  test('names the organisation, the purposes and how to withdraw', async ({ page }) => {
+    await page.goto('/')
+    await expect(banner(page)).toContainText('Acme Ltd')
+    await expect(banner(page)).toContainText('Analytics, Marketing')
+    const label = await page.locator('.qookie-banner__text').innerText().then(t => t.match(/withdraw .*“(.+?)”/)[1])
+    await button(page, 'Accept all').click()
+    // The text is only true if a control with that name is really there.
+    await button(page, label).click()
+    await expect(modal(page)).toBeVisible()
+  })
+
+  test('the settings button is there after a choice and on the policy page, not beside the banner', async ({ page }) => {
+    await page.goto('/')
+    await expect(banner(page)).toBeVisible()
+    await expect(settingsButton(page)).toBeHidden()
+    await page.locator('#to-privacy').click()
+    await expect(settingsButton(page)).toBeVisible()
+    await page.locator('#to-home').click()
+    await button(page, 'Reject all').click()
+    await expect(settingsButton(page)).toBeVisible()
+    await page.reload()
+    await expect(settingsButton(page)).toBeVisible()
+  })
+
+  test('Reject looks exactly like Accept, and like Save in the dialog', async ({ page }) => {
+    await page.goto('/')
+    await expect(banner(page)).toBeVisible()
+    await expectSameLook(button(page, 'Reject all'), button(page, 'Accept all'))
+    await button(page, 'Manage').click()
+    await expectSameLook(modal(page).getByRole('button', { name: 'Reject all' }), button(page, 'Save preferences'))
+  })
+
+  test('a switched-off toggle can be seen', async ({ page }) => {
+    await page.goto('/')
+    await button(page, 'Manage').click()
+    await expect(modal(page)).toBeVisible()
+    expect(await contrast(page.getByRole('switch', { name: 'Analytics' }), '.qookie-modal')).toBeGreaterThanOrEqual(3)
+  })
+})
+
+test.describe('asking again', () => {
+  for (const [name, change] of Object.entries({
+    'after the choice has expired': { timestamp: daysAgo(181) },
+    'when the date is unreadable': { timestamp: 'soon' },
+    'when the policy version changed': { policyVersion: '1' },
+  })) {
+    test(name, async ({ page }) => {
+      await page.goto('/')
+      await button(page, 'Accept all').click()
+      await expect(page.locator('#analytics')).toHaveText('true')
+      await editStored(page, change)
+      await page.reload()
+      await expect(banner(page)).toBeVisible()
+      await expect(page.locator('#analytics')).toHaveText('false')
+      expect(await page.evaluate(() => window.__analyticsRuns ?? 0)).toBe(0)
+    })
+  }
+
+  test('not before it expires', async ({ page }) => {
+    await page.goto('/')
+    await button(page, 'Accept all').click()
+    expect((await stored(page)).record.policyVersion).toBe('2')
+    await editStored(page, { timestamp: daysAgo(179) })
+    await page.reload()
+    await expect(page.locator('#analytics')).toHaveText('true')
+    await expect(banner(page)).toBeHidden()
+  })
+
+  test('rejecting after an expired accept still cleans up', async ({ page }) => {
+    await page.goto('/')
+    await button(page, 'Accept all').click()
+    await expect.poll(() => page.evaluate(() => document.cookie)).toContain('_analytics')
+    await editStored(page, { timestamp: daysAgo(181) })
+    await page.reload()
+    await button(page, 'Reject all').click()
+    await expect.poll(() => page.evaluate(() => document.cookie)).not.toContain('_analytics')
   })
 })
 
@@ -224,5 +306,5 @@ test('is styled under a nonce-based Content-Security-Policy', async ({ page }) =
     })
   })
   await page.goto('/')
-  await expect(banner(page)).toHaveCSS('position', 'fixed')
+  await expectStyled(page)
 })

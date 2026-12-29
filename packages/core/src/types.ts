@@ -22,6 +22,8 @@ export interface ConsentRecord {
   timestamp: string
   configHash: string
   bannerVersion: string
+  /** The site's `policyVersion` when the visitor chose, if it had one. */
+  policyVersion?: string
   preferences: ConsentPreferences
 }
 
@@ -30,12 +32,21 @@ export interface StoredConsent {
   preferences: ConsentPreferences
   /** Null for a decision migrated from an older key, which has no evidence. */
   record: ConsentRecord | null
+  /** When a decision without a record was migrated. It expires from this date. */
+  migratedAt?: string
 }
+
+/** Where the banner sits. */
+export type QookieLayout = 'right' | 'left' | 'center' | 'bottom'
 
 export interface QookieLabels {
   banner?: {
-    /** Names the banner for screen readers. */
-    ariaLabel?: string
+    /** Heading, and the banner's name for screen readers. */
+    title?: string
+    /**
+     * Replaces the whole default text. Say who is responsible, what the cookies
+     * are for and how to withdraw consent.
+     */
     message?: string
     learnMore?: string
     acceptAll?: string
@@ -48,4 +59,6 @@ export interface QookieLabels {
     savePreferences?: string
     rejectAll?: string
   }
+  /** The button that reopens preferences. Defaults to the dialog's title if set. */
+  settings?: string
 }

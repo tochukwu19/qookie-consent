@@ -1,6 +1,6 @@
-import type { CategoryConfig, DeclaredCookie, QookieLabels } from '@qookie-consent/core'
+import type { CategoryConfig, DeclaredCookie, QookieLabels, QookieLayout } from '@qookie-consent/core'
 
-export type { CategoryConfig, DeclaredCookie, QookieLabels } from '@qookie-consent/core'
+export type { CategoryConfig, DeclaredCookie, QookieLabels, QookieLayout } from '@qookie-consent/core'
 
 export interface ModuleOptions {
   storageKey?: string
@@ -12,6 +12,16 @@ export interface ModuleOptions {
   /** Replaces the default Necessary, Analytics, Functional and Marketing. */
   categories?: CategoryConfig[]
   privacyPolicyPath?: string
+  /** Who is responsible for the cookies. Named in the default text. */
+  organization?: string
+  /** Where the banner sits. Default `right`. */
+  layout?: QookieLayout
+  /** Show a button that reopens preferences once the banner is gone. Default true. */
+  settingsButton?: boolean
+  /** Change this when your cookie policy changes, to ask every visitor again. */
+  policyVersion?: string
+  /** Ask again after this many days. Default 180. `false` never asks again. */
+  expiresAfterDays?: number | false
   auditEndpoint?: string
   declaredCookies?: DeclaredCookie[]
   labels?: QookieLabels
@@ -29,6 +39,11 @@ export interface RuntimeModuleOptions {
   legacyStorageKey?: string
   categories: CategoryConfig[]
   privacyPolicyPath: string
+  organization: string
+  layout: QookieLayout
+  settingsButton: boolean
+  policyVersion: string
+  expiresAfterDays: number | false
   auditEndpoint: string | undefined
   declaredCookies: DeclaredCookie[]
   labels: QookieLabels
