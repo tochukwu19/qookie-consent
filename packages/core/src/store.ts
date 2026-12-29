@@ -4,10 +4,11 @@ import type {
   ConsentRecord,
   DeclaredCookie,
   QookieLabels,
+  StoredConsent,
 } from './types'
 import { readConsent, writeConsent } from './storage'
 import { buildConsentRecord, isConsentStale } from './record'
-import { migrateLegacyConsent } from './migrate'
+import { coversCategories, migrateLegacyConsent } from './migrate'
 import { runScanner } from './scanner'
 
 /**
@@ -24,6 +25,11 @@ export type RefFactory = <T>(value: T) => Ref<T>
 export interface ConsentStoreConfig {
   categories: CategoryConfig[]
   storageKey: string
+  /**
+   * Key of an older `{ decided, preferences }` decision to carry over once.
+   * Off by default: only name a key that your own site wrote.
+   */
+  legacyStorageKey?: string
   moduleVersion: string
   auditEndpoint?: string
   privacyPolicyPath?: string
@@ -45,6 +51,10 @@ export interface ConsentStore {
   categories: CategoryConfig[]
   // actions
   hydrate: () => void
+  /**
+   * Saves a decision. Categories left out keep their current value, required
+   * ones are always on, and unknown ones are ignored.
+   */
   saveConsent: (prefs: ConsentPreferences) => void
   acceptAll: () => void
   rejectAll: () => void
@@ -58,16 +68,25 @@ export interface ConsentStore {
   startScanner: (onUndeclared?: (names: string[]) => void) => (() => void) | undefined
 }
 
-function defaultPreferences(categories: CategoryConfig[]): ConsentPreferences {
+/** What applies before any decision: required categories only. */
+export function defaultPreferences(categories: CategoryConfig[]): ConsentPreferences {
   return Object.fromEntries(categories.map(c => [c.key, c.required ?? false]))
 }
+
+/** The default Necessary, Analytics, Functional and Marketing categories. */
+export const defaultCategories: CategoryConfig[] = [
+  { key: 'necessary', label: 'Necessary', description: 'Essential cookies required for the site to function.', required: true },
+  { key: 'analytics', label: 'Analytics', description: 'Help us understand how visitors interact with the site.', required: false },
+  { key: 'functional', label: 'Functional', description: 'Enable enhanced functionality like live chat.', required: false },
+  { key: 'marketing', label: 'Marketing', description: 'Used to deliver relevant advertisements.', required: false },
+]
 
 /**
  * Builds a framework-neutral consent store. Pass a reactive `ref` factory
  * (e.g. Vue's `ref`) so the returned state is reactive in the host framework.
  */
 export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory): ConsentStore {
-  const { categories, storageKey, auditEndpoint, moduleVersion } = config
+  const { categories, storageKey, legacyStorageKey, auditEndpoint, moduleVersion } = config
 
   const decided = ref<boolean>(false)
   const preferences = ref<ConsentPreferences>(defaultPreferences(categories))
@@ -75,60 +94,56 @@ export function createConsentStore(config: ConsentStoreConfig, ref: RefFactory):
   const showBanner = ref<boolean>(false)
   const showModal = ref<boolean>(false)
 
-  function initDefaults() {
-    decided.value = false
-    preferences.value = defaultPreferences(categories)
-    record.value = null
+  /** Fills gaps from `base`, forces required categories on, drops unknown ones. */
+  function complete(prefs: ConsentPreferences, base: ConsentPreferences): ConsentPreferences {
+    return Object.fromEntries(
+      categories.map(c => [c.key, c.required || (prefs[c.key] ?? base[c.key] ?? false)]),
+    )
+  }
+
+  /** A saved decision counts only if it was made about today's categories. */
+  function readCurrent(): StoredConsent | null {
+    const stored = readConsent(storageKey)
+    if (!stored?.decided) return null
+    const current = stored.record
+      ? !isConsentStale(stored.record, categories)
+      : coversCategories(stored.preferences, categories)
+    return current ? stored : null
   }
 
   function hydrate() {
-    const legacy = migrateLegacyConsent(storageKey)
-    if (legacy) {
-      decided.value = legacy.decided
-      preferences.value = legacy.preferences
-      const r = buildConsentRecord(legacy.preferences, categories, moduleVersion)
-      record.value = r
-      writeConsent(storageKey, { decided: legacy.decided, preferences: legacy.preferences, record: r })
-      showBanner.value = !legacy.decided
-      return
-    }
+    if (legacyStorageKey) migrateLegacyConsent(storageKey, legacyStorageKey, categories)
 
-    const stored = readConsent(storageKey)
-    if (!stored) {
-      initDefaults()
-      showBanner.value = true
-      return
-    }
-
-    // Re-prompt if the category config changed since the last consent was given
-    if (stored.record && isConsentStale(stored.record, categories)) {
-      initDefaults()
-      showBanner.value = true
-      return
-    }
-
-    decided.value = stored.decided
-    preferences.value = stored.preferences
-    record.value = stored.record ?? null
-    showBanner.value = !stored.decided
+    const defaults = defaultPreferences(categories)
+    const stored = readCurrent()
+    decided.value = stored !== null
+    preferences.value = stored ? complete(stored.preferences, defaults) : defaults
+    record.value = stored?.record ?? null
+    showBanner.value = stored === null
   }
 
   function saveConsent(prefs: ConsentPreferences) {
-    const r = buildConsentRecord(prefs, categories, moduleVersion)
+    const saved = complete(prefs, preferences.value)
+    const r = buildConsentRecord(saved, categories, moduleVersion)
 
     decided.value = true
-    preferences.value = prefs
+    preferences.value = saved
     record.value = r
     showBanner.value = false
     showModal.value = false
 
-    writeConsent(storageKey, { decided: true, preferences: prefs, record: r })
+    const persisted = writeConsent(storageKey, { decided: true, preferences: saved, record: r })
+    if (!persisted && config.debug) {
+      console.warn('[Qookie] The browser refused to save this choice, so it lasts only until the page is closed.')
+    }
 
     if (auditEndpoint) {
       fetch(auditEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(r),
+        // Sites reload the page on withdrawal, which would cancel the request.
+        keepalive: true,
       }).catch(() => {})
     }
   }

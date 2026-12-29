@@ -17,6 +17,13 @@ GDPR/NDPR cookie consent for **Astro, Vite + Vue, and any Vue 3 app**. Provides 
 pnpm add @qookie-consent/vue vue
 ```
 
+Then import the stylesheet once, wherever your global CSS goes. Without it the
+banner has no styling, and Qookie warns in the console.
+
+```ts
+import '@qookie-consent/vue/style.css'
+```
+
 ## Quick start — Vite + Vue (SPA)
 
 Install the plugin once, then drop the banner into your root component.
@@ -25,6 +32,7 @@ Install the plugin once, then drop the banner into your root component.
 // main.ts
 import { createApp } from 'vue'
 import { createQookie } from '@qookie-consent/vue'
+import '@qookie-consent/vue/style.css'
 import App from './App.vue'
 
 createApp(App)
@@ -45,6 +53,12 @@ import { QookieBanner } from '@qookie-consent/vue'
 ```
 
 ## Quick start — Astro
+
+Add Astro's Vue integration if you don't have it yet:
+
+```bash
+npx astro add vue
+```
 
 Astro renders each island as its own Vue app, so install the shared store through
 the Vue integration's `appEntrypoint`. That way the banner and any other island
@@ -67,7 +81,7 @@ import { createQookie } from '@qookie-consent/vue'
 
 export const qookie = createQookie({
   privacyPolicyPath: '/privacy-policy',
-  // hydrate + scanner run when <QookieBanner> mounts
+  // The saved choice loads once the first island that uses it has mounted.
   autoBootstrap: false,
 })
 ```
@@ -86,6 +100,7 @@ export default (app: App) => {
 ---
 // src/layouts/Layout.astro
 import { QookieBanner } from '@qookie-consent/vue'
+import '@qookie-consent/vue/style.css'
 ---
 <html>
   <body>
@@ -103,6 +118,7 @@ Creates the consent store and returns a Vue plugin (`app.use(...)`).
 |---|---|---|---|
 | `categories` | `CategoryConfig[]` | 4 defaults | Cookie categories shown in the modal |
 | `storageKey` | `string` | `'qookie:consent'` | localStorage key |
+| `legacyStorageKey` | `string` | – | An older key of your own to carry a decision over from, once. It must hold `{ decided, preferences }` with an answer for exactly your current categories; anything else is left alone and the visitor is asked. |
 | `privacyPolicyPath` | `string` | `'/privacy-policy'` | Banner hides on this path |
 | `auditEndpoint` | `string` | – | POST target for each `ConsentRecord` |
 | `declaredCookies` | `DeclaredCookie[]` | `[]` | Enables the cookie scanner |
@@ -113,8 +129,9 @@ Creates the consent store and returns a Vue plugin (`app.use(...)`).
 
 ## `useCookieConsent()`
 
-Resolves the active store from any component (or module) after the plugin is
-installed.
+Resolves the active store from any component, event handler or module after the
+plugin is installed. In a component it also loads the visitor's saved choice on
+mount, so consent is known on pages without the banner too.
 
 ```ts
 const {
@@ -129,18 +146,55 @@ const {
 } = useCookieConsent()
 ```
 
-Gate your own code on it:
+`saveConsent({ marketing: true })` changes only the categories you pass. Required
+categories always stay on.
+
+### Gate a script
+
+Watch the choice. A plain `if` runs once, before the visitor has answered.
 
 ```ts
-if (useCookieConsent().isEnabled('analytics')) loadAnalytics()
+// main.ts, after app.use(createQookie(...))
+import { watch } from 'vue'
+import { useCookieConsent } from '@qookie-consent/vue'
+
+const { isEnabled } = useCookieConsent()
+let loaded = false
+
+watch(() => isEnabled('analytics'), (enabled) => {
+  if (enabled && !loaded) {
+    loaded = true
+    loadAnalytics() // your code
+  } else if (!enabled && loaded) {
+    // A script that has run can't be unloaded, so start again without it.
+    window.location.reload()
+  }
+}, { immediate: true })
 ```
+
+In Astro, put the same code in a `<script>` in your layout and take the store from
+your own file, so that it exists before you read it:
+
+```astro
+<script>
+  import { watch } from 'vue'
+  import { qookie } from '../qookie'
+
+  const { isEnabled } = qookie.store
+  // …then the same watch as above
+</script>
+```
+
+The page also needs an island that uses Qookie, such as the banner, because that
+is what loads the saved choice.
 
 ### Composable in an Astro island
 
-You don't need `<QookieBanner>` to use the composable — any Vue island resolves
-the same shared store (as long as `createQookie` is installed via the
-`appEntrypoint`, per the Astro setup above). Example: a "cookie settings" island
-that reads live state and reopens the modal.
+You don't need `<QookieBanner>` to read consent — any Vue island resolves the same
+shared store (as long as `createQookie` is installed via the `appEntrypoint`, per
+the Astro setup above). `openModal()` does need the banner on the page, because the
+banner renders the dialog. Example: a "cookie settings" island that reads live
+state and reopens the dialog, before or after a decision.
 
 ```vue
 <!-- src/components/CookieSettings.vue -->
@@ -174,10 +228,12 @@ refs — use them directly in templates; add `.value` in plain `<script>`/`.ts`.
 ## Components
 
 - **`<QookieBanner>`** — fixed bottom bar with equal-weight Reject / Manage / Accept.
-  Props: `currentPath` (override the route path used for the privacy-page check)
-  and `bootstrap` (set `false` when a host owns hydrate timing). Supports a
-  `#message` slot for custom copy.
-- **`<QookieModal>`** — per-category toggle modal, teleported to `<body>`.
+  Hides on the privacy policy page, following vue-router when there is one and the
+  address bar when not. Props: `currentPath` (override that path) and `bootstrap`
+  (set `false` when a host loads the saved choice itself). Supports a `#message`
+  slot for custom copy.
+- **`<QookieModal>`** — per-category preferences in a native `<dialog>`. The banner
+  renders it for you. Closes on Escape or a click outside.
 
 ## Theming
 
@@ -197,8 +253,8 @@ stylesheet:
 }
 ```
 
-Unlike `@qookie-consent/nuxt`, this package does **not** auto-load a font — set
-`--qookie-font` and load the font yourself.
+The banner uses your site's own font. To use another, set `--qookie-font` and load
+that font yourself.
 
 ## License
 

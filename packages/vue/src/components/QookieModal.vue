@@ -1,117 +1,141 @@
 <template>
   <Teleport to="body">
-    <div class="qookie-overlay" @click.self="$emit('close')">
-      <div
-        class="qookie-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Cookie preferences"
-      >
-        <div class="qookie-modal__header">
-          <h2 class="qookie-modal__title">{{ modalLabels.title ?? 'Cookie Preferences' }}</h2>
-          <button class="qookie-modal__close" :aria-label="modalLabels.close ?? 'Close'" @click="$emit('close')">
-            ✕
-          </button>
-        </div>
+    <!-- A native modal dialog: the browser holds focus inside it, closes it on
+         Escape, makes the page behind it inert and returns focus afterwards. -->
+    <dialog
+      ref="dialog"
+      class="qookie-modal"
+      closedby="any"
+      :aria-labelledby="`${id}-title`"
+      @close="$emit('close')"
+      @pointerdown="onPointerDown"
+      @pointerup="onPointerUp"
+    >
+      <div class="qookie-modal__header">
+        <h2 :id="`${id}-title`" class="qookie-modal__title">{{ modalLabels.title ?? 'Cookie Preferences' }}</h2>
+        <button type="button" class="qookie-modal__close" :aria-label="modalLabels.close ?? 'Close'" @click="dialog?.close()">
+          ✕
+        </button>
+      </div>
 
-        <div class="qookie-modal__body">
-          <div
-            v-for="cat in categories"
-            :key="cat.key"
-            class="qookie-modal__row"
-          >
-            <div class="qookie-modal__info">
-              <span class="qookie-modal__label">{{ cat.label }}</span>
-              <p class="qookie-modal__desc">{{ cat.description }}</p>
-            </div>
-
-            <button
-              class="qookie-modal__toggle"
-              :class="{ 'qookie-modal__toggle--on': draft[cat.key] }"
-              :disabled="cat.required"
-              :aria-pressed="!!draft[cat.key]"
-              :aria-label="`${cat.label} cookies ${draft[cat.key] ? 'enabled' : 'disabled'}`"
-              @click="toggle(cat.key)"
-            >
-              <span class="qookie-modal__thumb" />
-            </button>
+      <div class="qookie-modal__body">
+        <div
+          v-for="(cat, index) in categories"
+          :key="cat.key"
+          class="qookie-modal__row"
+        >
+          <div class="qookie-modal__info">
+            <span :id="`${id}-label-${index}`" class="qookie-modal__label">{{ cat.label }}</span>
+            <p :id="`${id}-desc-${index}`" class="qookie-modal__desc">{{ cat.description }}</p>
           </div>
-        </div>
 
-        <div class="qookie-modal__footer">
-          <button class="qookie-modal__btn qookie-modal__btn--ghost" @click="handleRejectAll">
-            {{ modalLabels.rejectAll ?? 'Reject all' }}
-          </button>
-          <button class="qookie-modal__btn qookie-modal__btn--solid" @click="handleSave">
-            {{ modalLabels.savePreferences ?? 'Save preferences' }}
+          <button
+            type="button"
+            role="switch"
+            class="qookie-modal__toggle"
+            :class="{ 'qookie-modal__toggle--on': draft[cat.key] }"
+            :disabled="cat.required"
+            :aria-checked="!!draft[cat.key]"
+            :aria-labelledby="`${id}-label-${index}`"
+            :aria-describedby="`${id}-desc-${index}`"
+            @click="toggle(cat.key)"
+          >
+            <span class="qookie-modal__thumb" />
           </button>
         </div>
       </div>
-    </div>
+
+      <div class="qookie-modal__footer">
+        <button type="button" class="qookie-modal__btn qookie-modal__btn--ghost" @click="rejectAll">
+          {{ modalLabels.rejectAll ?? 'Reject all' }}
+        </button>
+        <button type="button" class="qookie-modal__btn qookie-modal__btn--solid" @click="saveConsent({ ...draft })">
+          {{ modalLabels.savePreferences ?? 'Save preferences' }}
+        </button>
+      </div>
+    </dialog>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, type Ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 import type { ConsentPreferences, QookieLabels } from '@qookie-consent/core'
 import { useCookieConsent } from '../useCookieConsent'
 
 defineEmits<{ close: [] }>()
 
 const store = useCookieConsent()
-const { categories, saveConsent, rejectAll } = store
-// The store's refs are real Vue refs at runtime; core types them structurally
-// (`{ value: T }`), so cast to Vue's Ref for correct watch/unwrap typing.
-const preferences = store.preferences as Ref<ConsentPreferences>
-const modalLabels = ((store.config.labels as QookieLabels)?.modal) ?? {}
+const { categories, preferences, saveConsent, rejectAll } = store
+const modalLabels = (store.config.labels as QookieLabels | undefined)?.modal ?? {}
+
+const id = `qookie-${useId()}`
+const dialog = useTemplateRef<HTMLDialogElement>('dialog')
+
+onMounted(() => dialog.value?.showModal())
+// Focus goes back to where it was only if the dialog closes before it is removed.
+onBeforeUnmount(() => dialog.value?.close())
+
+// Safari has no `closedby`, so close on a press that starts and ends outside.
+let pressedOutside = false
+
+function isOutside({ clientX, clientY }: PointerEvent): boolean {
+  const box = dialog.value!.getBoundingClientRect()
+  return clientX < box.left || clientX > box.right || clientY < box.top || clientY > box.bottom
+}
+
+function onPointerDown(event: PointerEvent) {
+  pressedOutside = isOutside(event)
+}
+
+function onPointerUp(event: PointerEvent) {
+  if ('closedBy' in HTMLDialogElement.prototype) return
+  if (pressedOutside && isOutside(event)) dialog.value?.close()
+}
 
 const draft = ref<ConsentPreferences>({ ...preferences.value })
-
-watch(preferences, val => { draft.value = { ...val } }, { immediate: true })
+watch(preferences, (value) => { draft.value = { ...value } })
 
 function toggle(key: string) {
-  const cat = categories.find(c => c.key === key)
-  if (cat?.required) return
   draft.value = { ...draft.value, [key]: !draft.value[key] }
-}
-
-function handleSave() {
-  saveConsent({ ...draft.value })
-}
-
-function handleRejectAll() {
-  rejectAll()
 }
 </script>
 
 <style scoped>
-.qookie-overlay {
+.qookie-modal {
   position: fixed;
   inset: 0;
-  z-index: 10000;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-}
-
-.qookie-modal {
+  margin: auto;
+  padding: 0;
+  border: 0;
   background: var(--qookie-bg, #ffffff);
   border-radius: calc(var(--qookie-radius, 6px) * 2);
-  width: 100%;
+  width: calc(100% - 2rem);
   max-width: 480px;
   max-height: 90vh;
-  display: flex;
   flex-direction: column;
   overflow: hidden;
-  font-family: var(--qookie-font, 'Poppins', sans-serif);
+  font-family: var(--qookie-font, inherit);
+  /* Scrolling here, or over the backdrop below, must not move the page. */
+  overscroll-behavior: contain;
+}
+
+/* Only while open: `display` would otherwise show a closed dialog. */
+.qookie-modal[open] {
+  display: flex;
+}
+
+.qookie-modal::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  /* The backdrop ignores overscroll-behavior unless it is a scroll container. */
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .qookie-modal__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 1rem;
   padding: 1.25rem 1.5rem;
   border-bottom: 1px solid var(--qookie-border, #e5e7eb);
   flex-shrink: 0;
@@ -121,6 +145,8 @@ function handleRejectAll() {
   font-size: 1.125rem;
   font-weight: 600;
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--qookie-text, #111827);
 }
 
@@ -136,6 +162,7 @@ function handleRejectAll() {
 
 .qookie-modal__body {
   overflow-y: auto;
+  overscroll-behavior: contain;
   flex: 1;
 }
 
@@ -154,6 +181,8 @@ function handleRejectAll() {
 
 .qookie-modal__info {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .qookie-modal__label {
@@ -213,6 +242,7 @@ function handleRejectAll() {
 
 .qookie-modal__footer {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   justify-content: flex-end;
   padding: 1rem 1.5rem;
@@ -226,6 +256,7 @@ function handleRejectAll() {
   justify-content: center;
   padding: 0.5rem 1.25rem;
   border-radius: var(--qookie-radius, 6px);
+  font-family: inherit;
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;

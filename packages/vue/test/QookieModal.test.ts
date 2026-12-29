@@ -9,7 +9,7 @@ import QookieModal from '../src/components/QookieModal.vue'
 function setupStore(opts: QookieOptions = {}): ConsentStore {
   _resetStore()
   localStorage.clear()
-  const { store } = createQookie({ categories: defaultCategories, autoBootstrap: false, ...opts })
+  const { store } = createQookie({ categories: defaultCategories, ...opts })
   store.showModal.value = true
   store.preferences.value = { necessary: true, analytics: false, functional: false, marketing: false }
   return store
@@ -81,21 +81,32 @@ describe('QookieModal', () => {
     expect(wrapper.emitted('close')).toBeTruthy()
   })
 
-  it('clicking the overlay backdrop emits close', async () => {
+  it('opens as a modal dialog named by its title', () => {
+    const dialog = mountModal().find('dialog')
+    expect(dialog.attributes('open')).toBeDefined()
+    expect(document.getElementById(dialog.attributes('aria-labelledby')!)!.textContent).toBe('Cookie Preferences')
+  })
+
+  // For browsers without `closedby`, which includes jsdom. Its layout boxes are
+  // all empty at 0,0, so any other point is outside the dialog.
+  it.each([
+    ['closes on a press that starts and ends outside', [9, 9], [9, 9], true],
+    ['stays open when a drag from inside ends outside', [0, 0], [9, 9], false],
+    ['stays open on a press inside', [0, 0], [0, 0], false],
+  ])('%s', (_, down, up, closes) => {
     const wrapper = mountModal()
-    await wrapper.find('.qookie-overlay').trigger('click')
-    expect(wrapper.emitted('close')).toBeTruthy()
+    const dialog = wrapper.find('dialog').element
+    dialog.dispatchEvent(new MouseEvent('pointerdown', { clientX: down[0], clientY: down[1] }))
+    dialog.dispatchEvent(new MouseEvent('pointerup', { clientX: up[0], clientY: up[1] }))
+    expect(!!wrapper.emitted('close')).toBe(closes)
   })
 
-  it('each toggle has an accessible aria-pressed attribute', () => {
-    mountModal().findAll('.qookie-modal__toggle').forEach(t => {
-      expect(['true', 'false']).toContain(t.attributes('aria-pressed'))
-    })
-  })
-
-  it('each toggle has an aria-label', () => {
-    mountModal().findAll('.qookie-modal__toggle').forEach(t => {
-      expect(t.attributes('aria-label')).toBeTruthy()
+  it('each toggle is a switch named by its category, in the site\'s language', () => {
+    mountModal().findAll('.qookie-modal__toggle').forEach((toggle, i) => {
+      expect(toggle.attributes('role')).toBe('switch')
+      expect(toggle.attributes('aria-checked')).toBe(String(!!defaultCategories[i].required))
+      expect(document.getElementById(toggle.attributes('aria-labelledby')!)!.textContent).toBe(defaultCategories[i].label)
+      expect(toggle.attributes('aria-label')).toBeUndefined()
     })
   })
 })

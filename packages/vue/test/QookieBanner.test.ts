@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick, reactive } from 'vue'
 import { createQookie, defaultCategories } from '../src/createQookie'
 import { _resetStore } from '../src/context'
 import type { QookieOptions } from '../src/createQookie'
@@ -145,5 +146,81 @@ describe('QookieBanner — privacy page', () => {
   it('hides the banner when currentPath matches the privacy policy path', () => {
     const wrapper = mountBanner({ props: { bootstrap: false, currentPath: '/privacy-policy' } })
     expect(wrapper.find('.qookie-banner').exists()).toBe(false)
+  })
+
+  it('ignores a trailing slash', () => {
+    const wrapper = mountBanner({ props: { bootstrap: false, currentPath: '/privacy-policy/' } })
+    expect(wrapper.find('.qookie-banner').exists()).toBe(false)
+  })
+
+  it('follows a router and links through it', async () => {
+    const $route = reactive({ path: '/' })
+    const $router = { resolve: (to: string) => ({ href: `/base${to}` }) }
+    const wrapper = mountBanner({
+      global: {
+        stubs: { Transition: false, QookieModal: modalStub },
+        config: { globalProperties: { $route, $router } },
+      },
+    })
+    expect(wrapper.find('a.qookie-banner__link').attributes('href')).toBe('/base/privacy-policy')
+    $route.path = '/privacy-policy'
+    await nextTick()
+    expect(wrapper.find('.qookie-banner').exists()).toBe(false)
+  })
+
+  it('leaves a policy on another site alone when there is a router', () => {
+    setupStore({ privacyPolicyPath: 'https://example.com/privacy' })
+    const wrapper = mountBanner({
+      global: {
+        stubs: { Transition: false, QookieModal: modalStub },
+        config: { globalProperties: { $route: { path: '/' }, $router: { resolve: () => ({ href: '/wrong' }) } } },
+      },
+    })
+    expect(wrapper.find('a.qookie-banner__link').attributes('href')).toBe('https://example.com/privacy')
+  })
+})
+
+describe('QookieBanner — preferences dialog', () => {
+  it('can open after a decision, when the banner itself is gone', async () => {
+    const wrapper = mountBanner()
+    store.acceptAll()
+    store.openModal()
+    await nextTick()
+    expect(wrapper.find('.qookie-banner').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="modal-stub"]').exists()).toBe(true)
+  })
+
+  it('does not reopen with the next banner when this one is removed', () => {
+    const wrapper = mountBanner()
+    store.openModal()
+    wrapper.unmount()
+    expect(store.showModal.value).toBe(false)
+  })
+})
+
+describe('QookieBanner — accessibility and attributes', () => {
+  it('is a labelled region, not a modal dialog', () => {
+    const banner = mountBanner().find('.qookie-banner')
+    expect(banner.attributes('role')).toBe('region')
+    expect(banner.attributes('aria-label')).toBe('Cookie consent')
+    expect(banner.attributes('aria-modal')).toBeUndefined()
+  })
+
+  it('takes a translated label', () => {
+    setupStore({ labels: { banner: { ariaLabel: 'Cookie-Einwilligung' } } })
+    expect(mountBanner().find('.qookie-banner').attributes('aria-label')).toBe('Cookie-Einwilligung')
+  })
+
+  it('passes class and other attributes to the banner', () => {
+    const banner = mountBanner({ attrs: { class: 'mine', 'data-x': '1' } }).find('.qookie-banner')
+    expect(banner.classes()).toContain('mine')
+    expect(banner.attributes('data-x')).toBe('1')
+  })
+
+  it('warns when the stylesheet is missing', async () => {
+    vi.mocked(console.warn).mockClear()
+    mountBanner()
+    await nextTick()
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('@qookie-consent/vue/style.css'))
   })
 })

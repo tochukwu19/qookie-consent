@@ -1,0 +1,42 @@
+---
+import { ClientRouter } from 'astro:transitions'
+import { QookieBanner } from '@qookie-consent/vue'
+import '@qookie-consent/vue/style.css'
+import ConsentStatus from '../components/ConsentStatus.vue'
+const { banner = true } = Astro.props
+---
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Qookie e2e</title>
+    <ClientRouter />
+  </head>
+  <body>
+    <a id="to-home" href="/">Home</a>
+    <a id="to-about" href="/about">About</a>
+    <a id="to-privacy" href="/privacy-policy">Privacy</a>
+    <slot />
+    {banner && <QookieBanner client:load />}
+    <ConsentStatus id="first" client:load />
+    <div style="height: 1500px"></div>
+    <ConsentStatus id="late" client:visible />
+    <script>
+      // The gating recipe from packages/vue/README.md. Keep the two in step.
+      import { watch } from 'vue'
+      import { qookie } from '../qookie'
+
+      const { isEnabled } = qookie.store
+      let loaded = false
+
+      watch(() => isEnabled('analytics'), (enabled) => {
+        if (enabled && !loaded) {
+          loaded = true
+          document.documentElement.dataset.analytics = 'loaded'
+        } else if (!enabled && loaded) {
+          window.location.reload()
+        }
+      }, { immediate: true })
+    </script>
+  </body>
+</html>

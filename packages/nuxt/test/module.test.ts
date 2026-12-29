@@ -22,6 +22,7 @@ interface NuxtStub {
     app: { head: { style?: unknown[]; link?: unknown[] } }
     runtimeConfig: { public: Record<string, unknown> }
     build: { transpile: string[] }
+    css: string[]
   }
 }
 
@@ -31,6 +32,7 @@ function makeNuxt(): NuxtStub {
       app: { head: {} },
       runtimeConfig: { public: {} },
       build: { transpile: [] },
+      css: ['site.css'],
     },
   }
 }
@@ -54,9 +56,36 @@ describe('module meta + defaults', () => {
     expect(mod.meta.compatibility.nuxt).toContain('^4.0.0')
   })
 
-  it('ships four default categories with necessary required', () => {
-    expect(mod.defaults.categories).toHaveLength(4)
-    expect(mod.defaults.categories[0]).toMatchObject({ key: 'necessary', required: true })
+  it('has no categories in its defaults, which Nuxt would add to the site\'s own', () => {
+    expect(mod.defaults.categories).toBeUndefined()
+  })
+})
+
+describe('categories', () => {
+  const keys = (overrides = {}) => {
+    const cfg = runSetup(overrides).options.runtimeConfig.public.qookie as { categories: { key: string }[] }
+    return cfg.categories.map(c => c.key)
+  }
+
+  it('falls back to the four default categories', () => {
+    expect(keys()).toEqual(['necessary', 'analytics', 'functional', 'marketing'])
+    expect(keys({ categories: [] })).toHaveLength(4)
+  })
+
+  it('uses only the site\'s categories when it lists any', () => {
+    expect(keys({ categories: [{ key: 'necessary' }, { key: 'ads' }] })).toEqual(['necessary', 'ads'])
+  })
+
+  it('keeps the first of two categories with the same key', () => {
+    expect(keys({ categories: [{ key: 'ads' }, { key: 'necessary' }, { key: 'ads' }] })).toEqual(['ads', 'necessary'])
+  })
+})
+
+describe('stylesheet', () => {
+  it('is added before the site\'s own CSS', () => {
+    const { css } = runSetup().options
+    expect(css[0]).toMatch(/style\.css$/)
+    expect(css[1]).toBe('site.css')
   })
 })
 
@@ -78,15 +107,20 @@ describe('runtime config', () => {
 })
 
 describe('font head injection', () => {
-  it('sets --qookie-font and loads Poppins by default', () => {
-    const nuxt = runSetup()
-    expect(nuxt.options.app.head.style).toHaveLength(1)
-    expect(nuxt.options.app.head.link?.length).toBeGreaterThan(0)
+  it('adds nothing by default', () => {
+    expect(runSetup().options.app.head).toEqual({})
   })
 
-  it('skips the Poppins <link> when loadPoppins is false', () => {
-    const nuxt = runSetup({ loadPoppins: false })
-    expect(nuxt.options.app.head.link).toBeUndefined()
+  it('sets --qookie-font without loading anything when given a font', () => {
+    const { head } = runSetup({ fontFamily: 'Inter' }).options.app
+    expect(head.style).toEqual([{ innerHTML: ':root { --qookie-font: Inter; }' }])
+    expect(head.link).toBeUndefined()
+  })
+
+  it('loads and uses Poppins only when asked', () => {
+    const { head } = runSetup({ loadPoppins: true }).options.app
+    expect(head.style).toEqual([{ innerHTML: ":root { --qookie-font: 'Poppins', sans-serif; }" }])
+    expect(head.link?.length).toBeGreaterThan(0)
   })
 })
 

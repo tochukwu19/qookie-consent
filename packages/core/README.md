@@ -43,7 +43,7 @@ const store = createConsentStore(
   ref,
 )
 
-store.hydrate()        // read localStorage / migrate legacy / decide banner state
+store.hydrate()        // read localStorage and decide whether to ask
 store.startScanner()   // begin cookie scanning (returns a cleanup fn)
 
 store.acceptAll()
@@ -54,11 +54,19 @@ The returned store exposes reactive `decided`, `preferences`, `record`,
 `showBanner`, `showModal`, plus `hydrate`, `saveConsent`, `acceptAll`,
 `rejectAll`, `openModal`, `closeModal`, `isEnabled`, and `startScanner`.
 
+Stored data that is missing, broken or made for other categories counts as no
+consent, and the visitor is asked again. When the browser blocks or runs out of
+storage, a choice still applies until the page is closed.
+
+Set `legacyStorageKey` to carry a decision over from an older key of your own. It is
+stored with `record: null`, because the old data can't show when or to what the
+visitor agreed.
+
 ## Also exported
 
 Standalone helpers if you'd rather compose your own: `readConsent` /
 `writeConsent` / `clearConsent`, `buildConsentRecord` / `isConsentStale` /
-`hashConfig`, `migrateLegacyConsent`, `parseCookieNames` / `scanCookies` /
+`hashConfig`, `defaultCategories` / `defaultPreferences`, `migrateLegacyConsent`, `parseCookieNames` / `scanCookies` /
 `runScanner`, and all types (`CategoryConfig`, `ConsentRecord`, `ConsentPreferences`,
 `DeclaredCookie`, `QookieLabels`, `ConsentStore`, …).
 

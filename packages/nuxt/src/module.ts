@@ -1,4 +1,6 @@
+import { createRequire } from 'node:module'
 import { defineNuxtModule, addPlugin, addComponent, addImports, createResolver } from '@nuxt/kit'
+import { defaultCategories, type CategoryConfig } from '@qookie-consent/core'
 import pkg from '../package.json'
 import type { ModuleOptions, RuntimeModuleOptions } from './runtime/types'
 
@@ -14,59 +16,46 @@ export type {
 const GOOGLE_FONTS_URL =
   'https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;1,400&display=swap'
 
+function uniqueByKey(categories: CategoryConfig[]): CategoryConfig[] {
+  return categories.filter((c, i) => categories.findIndex(other => other.key === c.key) === i)
+}
+
 export default defineNuxtModule<ModuleOptions>({
   meta: {
     name: 'qookie-nuxt',
     configKey: 'qookie',
     compatibility: { nuxt: '^3.0.0 || ^4.0.0' },
   },
+  // No default categories here: Nuxt merges lists, so they would be added to the
+  // site's own list instead of being replaced by it. See setup().
   defaults: {
     storageKey: 'qookie:consent',
     privacyPolicyPath: '/privacy-policy',
-    categories: [
-      {
-        key: 'necessary',
-        label: 'Necessary',
-        description: 'Essential cookies required for the site to function.',
-        required: true,
-      },
-      {
-        key: 'analytics',
-        label: 'Analytics',
-        description: 'Help us understand how visitors interact with the site.',
-        required: false,
-      },
-      {
-        key: 'functional',
-        label: 'Functional',
-        description: 'Enable enhanced functionality like live chat.',
-        required: false,
-      },
-      {
-        key: 'marketing',
-        label: 'Marketing',
-        description: 'Used to deliver relevant advertisements.',
-        required: false,
-      },
-    ],
     declaredCookies: [],
     auditEndpoint: undefined,
-    fontFamily: "'Poppins', sans-serif",
-    loadPoppins: true,
+    loadPoppins: false,
   },
   setup(options, nuxt) {
     const resolver = createResolver(import.meta.url)
 
-    // --- Font setup (build-time only, not passed to runtime config) ---
-    const fontFamily = options.fontFamily ?? "'Poppins', sans-serif"
-    const loadPoppins = options.loadPoppins ?? true
+    // --- Stylesheet ---
+    // First, so the site's own CSS can override it. Resolved from here because
+    // strict package managers hide @qookie-consent/vue from the site.
+    const require = createRequire(import.meta.url)
+    nuxt.options.css.unshift(require.resolve('@qookie-consent/vue/style.css'))
 
-    nuxt.options.app.head.style ??= []
-    nuxt.options.app.head.style.push({
-      innerHTML: `:root { --qookie-font: ${fontFamily}; }`,
-    })
+    // --- Font (build-time only, not passed to runtime config) ---
+    // By default the banner uses the site's own font and loads nothing.
+    const fontFamily = options.fontFamily ?? (options.loadPoppins ? "'Poppins', sans-serif" : undefined)
 
-    if (loadPoppins) {
+    if (fontFamily) {
+      nuxt.options.app.head.style ??= []
+      nuxt.options.app.head.style.push({
+        innerHTML: `:root { --qookie-font: ${fontFamily}; }`,
+      })
+    }
+
+    if (options.loadPoppins) {
       nuxt.options.app.head.link ??= []
       nuxt.options.app.head.link.push(
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
@@ -79,12 +68,13 @@ export default defineNuxtModule<ModuleOptions>({
     const { fontFamily: _f, loadPoppins: _l, ...runtimeOptions } = options
     nuxt.options.runtimeConfig.public.qookie = {
       ...runtimeOptions,
+      // Layers can each add a category with the same key; the site's own wins.
+      categories: uniqueByKey(options.categories?.length ? options.categories : defaultCategories),
       labels: runtimeOptions.labels ?? {},
       moduleVersion: pkg.version,
     } as RuntimeModuleOptions
 
-    // Ensure the framework-agnostic packages (which ship .vue SFCs) are
-    // transpiled by Nuxt rather than treated as pre-built externals.
+    // Bundle these packages with the app, so that it holds one copy of the store.
     nuxt.options.build.transpile.push('@qookie-consent/vue', '@qookie-consent/core')
 
     // --- Plugin (universal: provides the store on server + client) ---

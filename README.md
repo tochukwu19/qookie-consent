@@ -44,12 +44,27 @@ Nuxt, Astro, Vite + Vue, or any Vue 3 app.
 
 Qookie surfaces consent state; it does **not** intercept or block scripts. That's
 intentional — script-intercepting consent tools break SSR and create race
-conditions. Gate in your own code:
+conditions. Gate in your own code, and watch the choice, because visitors make it
+after the page has loaded and can change it later:
 
 ```ts
 const { isEnabled } = useCookieConsent()
-if (isEnabled('analytics')) loadGoogleAnalytics()
+let loaded = false
+
+watch(() => isEnabled('analytics'), (enabled) => {
+  if (enabled && !loaded) {
+    loaded = true
+    loadAnalytics() // your code
+  } else if (!enabled && loaded) {
+    // A script that has run can't be unloaded, so start again without it.
+    window.location.reload()
+  }
+}, { immediate: true })
 ```
+
+A plain `if (isEnabled('analytics'))` runs once, before the visitor has answered.
+Full setups: [Nuxt](packages/nuxt/README.md#gate-a-script),
+[Vue and Astro](packages/vue/README.md#gate-a-script).
 
 ## Repository layout
 
@@ -58,6 +73,7 @@ packages/
   core/         @qookie-consent/core   — types, storage, record, migrate, scanner, store
   vue/          @qookie-consent/vue    — createQookie, useCookieConsent, QookieBanner/Modal
   nuxt/         @qookie-consent/nuxt   — Nuxt module wrapping @qookie-consent/vue
+e2e/            browser tests, and the Nuxt and Astro apps they run on
 playgrounds/
   nuxt/         Nuxt demo app
   astro/        Astro + @astrojs/vue demo app
@@ -69,6 +85,7 @@ playgrounds/
 pnpm install
 pnpm build          # build all packages (topological order)
 pnpm test           # run every package's suite
+pnpm test:e2e       # install the built packages in real Nuxt and Astro apps, test in Chrome
 pnpm dev:playground # run the Nuxt playground
 ```
 

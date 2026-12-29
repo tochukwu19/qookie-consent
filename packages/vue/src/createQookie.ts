@@ -1,24 +1,23 @@
 import type { App } from 'vue'
-import type {
-  CategoryConfig,
-  ConsentStore,
-  ConsentStoreConfig,
-  DeclaredCookie,
-  QookieLabels,
+import {
+  defaultCategories,
+  type CategoryConfig,
+  type ConsentStoreConfig,
+  type DeclaredCookie,
+  type QookieLabels,
 } from '@qookie-consent/core'
-import { bootstrapStore, createStore, QOOKIE_KEY } from './context'
+import { bootstrapStore, createStore, QOOKIE_KEY, type VueConsentStore } from './context'
 
-/** Default GDPR/NDPR category set, mirrored from the Nuxt module defaults. */
-export const defaultCategories: CategoryConfig[] = [
-  { key: 'necessary', label: 'Necessary', description: 'Essential cookies required for the site to function.', required: true },
-  { key: 'analytics', label: 'Analytics', description: 'Help us understand how visitors interact with the site.', required: false },
-  { key: 'functional', label: 'Functional', description: 'Enable enhanced functionality like live chat.', required: false },
-  { key: 'marketing', label: 'Marketing', description: 'Used to deliver relevant advertisements.', required: false },
-]
+export { defaultCategories }
 
 export interface QookieOptions {
   categories?: CategoryConfig[]
   storageKey?: string
+  /**
+   * Key of an older `{ decided, preferences }` decision to carry over once.
+   * Off by default: only name a key that your own site wrote.
+   */
+  legacyStorageKey?: string
   privacyPolicyPath?: string
   auditEndpoint?: string
   declaredCookies?: DeclaredCookie[]
@@ -32,7 +31,7 @@ export interface QookieOptions {
 }
 
 export interface Qookie {
-  store: ConsentStore
+  store: VueConsentStore
   install(app: App): void
 }
 
@@ -40,6 +39,7 @@ export function resolveConfig(options: QookieOptions = {}): ConsentStoreConfig {
   return {
     categories: options.categories ?? defaultCategories,
     storageKey: options.storageKey ?? 'qookie:consent',
+    legacyStorageKey: options.legacyStorageKey,
     privacyPolicyPath: options.privacyPolicyPath ?? '/privacy-policy',
     auditEndpoint: options.auditEndpoint,
     declaredCookies: options.declaredCookies ?? [],
