@@ -1,0 +1,14 @@
+{
+  "name": "qookie-e2e-astro",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@astrojs/vue": "5.1.4",
+    "@qookie-consent/vue": "*",
+    "astro": "5.18.2",
+    "vue": "3.5.48"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "sharp"]
+  }
+}

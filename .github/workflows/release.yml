@@ -43,6 +43,9 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Test the packed packages in real Nuxt and Astro apps
+        run: pnpm test:e2e
+
       - name: Create Release PR or publish
         uses: changesets/action@v1
         with:

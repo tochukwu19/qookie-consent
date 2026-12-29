@@ -4,23 +4,29 @@ export type { CategoryConfig, DeclaredCookie, QookieLabels } from '@qookie-conse
 
 export interface ModuleOptions {
   storageKey?: string
+  /**
+   * Key of an older `{ decided, preferences }` decision to carry over once.
+   * Off by default: only name a key that your own site wrote.
+   */
+  legacyStorageKey?: string
+  /** Replaces the default Necessary, Analytics, Functional and Marketing. */
   categories?: CategoryConfig[]
   privacyPolicyPath?: string
   auditEndpoint?: string
   declaredCookies?: DeclaredCookie[]
   labels?: QookieLabels
-  /** CSS font-family value applied via --qookie-font. Defaults to 'Poppins', sans-serif. */
+  /** CSS font-family for the banner and dialog. Defaults to the site's own font. */
   fontFamily?: string
   /**
-   * Inject Poppins (400/500/600) from Google Fonts automatically.
-   * Set to false when using a self-hosted font or a different provider.
-   * Defaults to true.
+   * Load Poppins from Google Fonts and use it. Defaults to false, because it
+   * sends each visitor's IP address to Google before they have made a choice.
    */
   loadPoppins?: boolean
 }
 
 export interface RuntimeModuleOptions {
   storageKey: string
+  legacyStorageKey?: string
   categories: CategoryConfig[]
   privacyPolicyPath: string
   auditEndpoint: string | undefined

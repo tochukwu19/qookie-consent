@@ -25,15 +25,7 @@ Installing and configuring this module gives you:
 - It does not block or gate any scripts, cookies, or network requests on its own
 - It does not load or prevent third-party tools from running
 
-**Gating is your responsibility.** The module surfaces consent state — you decide what to do with it. The typical pattern is:
-
-```ts
-const { isEnabled } = useCookieConsent()
-
-if (isEnabled('analytics')) {
-  loadGoogleAnalytics() // your code — runs only if the user consented
-}
-```
+**Gating is your responsibility.** The module surfaces consent state — you decide what to do with it. See [Gate a script](#gate-a-script) for a working example.
 
 This is intentional. Cookie consent tools that intercept scripts automatically tend to break SSR, create race conditions, and are fragile. Explicit gating in your own code is more reliable and easier to debug.
 
@@ -55,17 +47,19 @@ export default defineNuxtConfig({
 })
 ```
 
-Add `<QookieBanner />` to your root layout:
+Add `<QookieBanner />` to your root component, next to what is already there:
 
 ```vue
-<!-- layouts/default.vue -->
+<!-- app/app.vue on Nuxt 4, app.vue on Nuxt 3 -->
 <template>
   <div>
-    <slot />
+    <NuxtPage />
     <QookieBanner />
   </div>
 </template>
 ```
+
+It can go in a layout instead, but a layout only renders if `app.vue` contains `<NuxtLayout>`.
 
 The banner will appear on first visit. That's the minimum setup.
 
@@ -105,13 +99,13 @@ export default defineNuxtConfig({
 })
 ```
 
-**2. Add the banner to your layout**
+**2. Add the banner to `app.vue`**
 
 ```vue
-<!-- layouts/default.vue -->
+<!-- app/app.vue on Nuxt 4, app.vue on Nuxt 3 -->
 <template>
   <div>
-    <slot />
+    <NuxtPage />
     <QookieBanner />
   </div>
 </template>
@@ -122,7 +116,7 @@ export default defineNuxtConfig({
 Add these CSS variables to your global stylesheet. Only set the ones you want to change — all have defaults.
 
 ```css
-/* assets/main.css */
+/* app/assets/main.css (assets/main.css on Nuxt 3) */
 :root {
   --qookie-accent: #your-brand-color;
   --qookie-bg: #ffffff;
@@ -141,22 +135,27 @@ export default defineNuxtConfig({
 
 **4. Gate a third-party script behind consent**
 
-```vue
-<!-- app.vue or a layout -->
-<script setup lang="ts">
-const { decided, isEnabled } = useCookieConsent()
+```ts
+// app/plugins/analytics.client.ts
+export default defineNuxtPlugin(() => {
+  const { isEnabled } = useCookieConsent()
+  let loaded = false
 
-watch(decided, (hasDecided) => {
-  if (hasDecided && isEnabled('analytics')) {
-    useHead({
-      script: [{ src: 'https://www.googletagmanager.com/gtag/js', async: true }],
-    })
-  }
-}, { immediate: true })
-</script>
+  watch(() => isEnabled('analytics'), (enabled) => {
+    if (enabled && !loaded) {
+      loaded = true
+      const script = document.createElement('script')
+      script.src = 'https://example.com/analytics.js'
+      document.head.append(script)
+    } else if (!enabled && loaded) {
+      // A script that has run can't be unloaded, so start again without it.
+      window.location.reload()
+    }
+  }, { immediate: true })
+})
 ```
 
-The `watch` with `{ immediate: true }` means it also runs on page load for returning users who have already decided. `decided` becomes `true` once the user has made any choice — either from this session or from localStorage on a previous visit.
+This loads the script for returning visitors who already agreed, for new visitors when they accept, and for anyone who changes their mind later. Withdrawing consent reloads the page without it.
 
 ---
 
@@ -169,17 +168,18 @@ All options go under the `qookie` key in `nuxt.config.ts`. Everything has defaul
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `storageKey` | `string` | `'qookie:consent'` | localStorage key where consent is stored |
+| `legacyStorageKey` | `string` | `undefined` | An older key of your own to carry a decision over from — see [Migrating](#migrating-from-a-previous-version) |
 | `privacyPolicyPath` | `string` | `'/privacy-policy'` | Banner is hidden on this route |
 | `categories` | `CategoryConfig[]` | 4 defaults (see below) | Cookie categories shown in the modal |
 | `declaredCookies` | `DeclaredCookie[]` | `[]` | Known cookies on your site — enables the scanner |
 | `auditEndpoint` | `string` | `undefined` | POST endpoint that receives the consent record after every decision |
 | `labels` | `QookieLabels` | `{}` | Override any UI string — see [Language / i18n](#language--i18n) |
-| `loadPoppins` | `boolean` | `true` | Auto-inject Poppins from Google Fonts |
-| `fontFamily` | `string` | `"'Poppins', sans-serif"` | CSS font-family applied via `--qookie-font` |
+| `fontFamily` | `string` | your site's own font | CSS font-family applied via `--qookie-font` |
+| `loadPoppins` | `boolean` | `false` | Load Poppins from Google Fonts and use it |
 
 ### Default categories
 
-When `categories` is not set, these four are used:
+When `categories` is not set, these four are used. When it is set, your list replaces them.
 
 | Key | Label | Required |
 |---|---|---|
@@ -195,7 +195,7 @@ When `categories` is not set, these four are used:
 The UI is driven entirely by CSS custom properties. Set them in your global stylesheet — there is no theme config object or prop system.
 
 ```css
-/* assets/main.css */
+/* app/assets/main.css (assets/main.css on Nuxt 3) */
 :root {
   --qookie-font: 'Inter', sans-serif;   /* font family */
   --qookie-accent: #0f766e;             /* buttons, toggles, links */
@@ -208,7 +208,7 @@ The UI is driven entirely by CSS custom properties. Set them in your global styl
 }
 ```
 
-If you don't have a global CSS file yet, create `assets/main.css` and register it:
+If you don't have a global CSS file yet, create that one and register it:
 
 ```ts
 // nuxt.config.ts
@@ -219,16 +219,17 @@ export default defineNuxtConfig({
 
 ### Using a different font
 
-Turn off the automatic Poppins injection and provide your own font-family:
+The banner uses your site's own font and loads nothing. To use a different one, name it:
 
 ```ts
 qookie: {
-  loadPoppins: false,
   fontFamily: "'Inter', sans-serif",
 }
 ```
 
-Then load the font yourself — via `nuxt.config.ts` head links, a CSS `@import`, or however your project manages fonts.
+Then load the font yourself, ideally from your own server.
+
+`loadPoppins: true` loads Poppins from Google Fonts. That sends every visitor's IP address to Google before they have made a choice, so check that your site may do that.
 
 ---
 
@@ -245,6 +246,7 @@ qookie: {
       acceptAll: 'Tout accepter',
       rejectAll: 'Tout refuser',
       manage: 'Gérer',
+      ariaLabel: 'Consentement aux cookies', // names the banner for screen readers
     },
     modal: {
       title: 'Préférences de cookies',
@@ -274,7 +276,9 @@ For full control over banner message markup — rich text, inline links, or a cu
 
 ## Composable API
 
-`useCookieConsent()` is auto-imported everywhere in your Nuxt app. This is how you read consent state and trigger actions from your own code.
+`useCookieConsent()` is auto-imported and works in components, plugins, route middleware and event handlers. This is how you read consent state and trigger actions from your own code.
+
+The server never knows the visitor's choice, so optional categories read as off there and on the first page load until hydration has finished. Watch the value if you act on it outside a template.
 
 ```ts
 const {
@@ -289,7 +293,7 @@ const {
   // Actions
   acceptAll,          // () => void — accept every category
   rejectAll,          // () => void — reject all optional categories
-  saveConsent,        // (prefs: ConsentPreferences) => void — save specific prefs
+  saveConsent,        // (prefs) => void — change only the categories you pass
   openModal,          // () => void
   closeModal,         // () => void
   isEnabled,          // (key: string) => boolean — check a single category
@@ -318,17 +322,21 @@ const { isEnabled } = useCookieConsent()
 </script>
 ```
 
-### Gate a script for returning users and new decisions
+### Gate a script
+
+Watch `isEnabled()` in a client plugin, as in [step 4 above](#realistic-end-to-end-example). A plain `if` runs once, before the visitor has answered, and watching `decided` misses anyone who changes their mind.
+
+With [Nuxt Scripts](https://scripts.nuxt.com/docs/api/use-script-trigger-consent), pass the choice as a trigger:
 
 ```ts
-const { decided, isEnabled } = useCookieConsent()
+const { isEnabled } = useCookieConsent()
 
-watch(decided, (hasDecided) => {
-  if (hasDecided && isEnabled('analytics')) {
-    useHead({ script: [{ src: 'https://www.googletagmanager.com/gtag/js' }] })
-  }
-}, { immediate: true })
+useScript('https://example.com/analytics.js', {
+  trigger: useScriptTriggerConsent({ consent: computed(() => isEnabled('analytics')) }),
+})
 ```
+
+This loads the script on consent. It doesn't undo one that has already run, so reload the page when consent is withdrawn.
 
 ### Open the preferences modal from anywhere
 
@@ -340,7 +348,7 @@ const { openModal } = useCookieConsent()
 </script>
 ```
 
-This is useful for a "Cookie settings" link in your footer.
+Use this for a "Cookie settings" link in your footer, so that visitors can change or withdraw their choice at any time. It needs `<QookieBanner />` on the page, which renders the dialog.
 
 ### Custom banner / headless usage
 
@@ -461,7 +469,17 @@ qookie: {
 
 ## Migrating from a previous version
 
-If your app previously stored consent under a different localStorage key (e.g. `cookieConsent`), Qookie detects this on first load, migrates the data to the new format, and removes the old key. No configuration needed.
+If your site stored consent under another localStorage key, name it and Qookie carries the decision over on the next visit:
+
+```ts
+qookie: {
+  legacyStorageKey: 'cookieConsent',
+}
+```
+
+The old value must look like `{ "decided": true, "preferences": { "necessary": true, "analytics": false } }` and answer exactly your current categories. Anything else is left alone and the visitor is asked.
+
+A decision carried over has no consent record (`record` is `null`), because the old data can't show when or to what the visitor agreed. If you need that evidence, leave this option out and ask again.
 
 ---
 
@@ -490,13 +508,13 @@ Both components are auto-imported — no manual import needed anywhere.
 
 ### `<QookieBanner />`
 
-Fixed bottom bar. Shows on first visit, hides after any decision, hides on the privacy policy page. Contains Reject all, Manage, and Accept all buttons. Clicking Manage opens `<QookieModal />`.
+Fixed bottom bar. Shows on first visit, hides after any decision, hides on the privacy policy page. Contains Reject all, Manage, and Accept all buttons. Also renders `<QookieModal />`, which Manage and `openModal()` open.
 
 Supports a `#message` slot for custom banner copy or markup. See [Language / i18n](#language--i18n).
 
 ### `<QookieModal />`
 
-Per-category toggle modal. Required categories are shown as disabled (locked on). Has Reject all and Save preferences actions. Teleports to `<body>` to avoid z-index conflicts with your own layout.
+Per-category preferences in a native `<dialog>`, so it sits above your own layout and closes on Escape or a click outside. Required categories are shown as disabled (locked on). Has Reject all and Save preferences actions.
 
 ---
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createConsentStore } from '../src/store'
 import type { ConsentStoreConfig, Ref } from '../src/store'
+import { hashConfig } from '../src/record'
 import type { CategoryConfig } from '../src/types'
 
 // Minimal non-reactive ref factory — enough to exercise store logic.
@@ -72,14 +73,44 @@ describe('hydrate', () => {
     expect(s2.decided.value).toBe(false)
   })
 
-  it('migrates a legacy Nuxt 2 consent key', () => {
-    store['cookieConsent'] = JSON.stringify({ decided: true, preferences: { necessary: true, analytics: true } })
+  it('migrates an older key only when it is named', () => {
+    const legacy = JSON.stringify({ decided: true, preferences: { necessary: true, analytics: true } })
+    store['cookieConsent'] = legacy
+
+    const s1 = createConsentStore(makeConfig(), ref)
+    s1.hydrate()
+    expect(s1.showBanner.value).toBe(true)
+    expect(store['cookieConsent']).toBe(legacy)
+
+    const s2 = createConsentStore(makeConfig({ legacyStorageKey: 'cookieConsent' }), ref)
+    s2.hydrate()
+    expect(s2.decided.value).toBe(true)
+    expect(s2.preferences.value).toEqual({ necessary: true, analytics: true })
+    expect(s2.record.value).toBeNull()
+    expect(store['cookieConsent']).toBeUndefined()
+
+    // The next visit reads the migrated decision from the new key.
+    const s3 = createConsentStore(makeConfig({ legacyStorageKey: 'cookieConsent' }), ref)
+    s3.hydrate()
+    expect(s3.decided.value).toBe(true)
+  })
+
+  it('asks again when a migrated decision no longer covers the categories', () => {
+    store['qookie:consent'] = JSON.stringify({ decided: true, preferences: { necessary: true }, record: null })
     const s = createConsentStore(makeConfig(), ref)
     s.hydrate()
-    expect(s.decided.value).toBe(true)
-    expect(s.preferences.value).toEqual({ necessary: true, analytics: true })
-    expect(store['cookieConsent']).toBeUndefined()
-    expect(store['qookie:consent']).toBeTruthy()
+    expect(s.showBanner.value).toBe(true)
+    expect(s.preferences.value).toEqual({ necessary: true, analytics: false })
+  })
+
+  // Versions up to 0.1.0 saved this after "migrating" another library's key.
+  it('asks again, and stays usable, when a record has no preferences', () => {
+    const record = { id: 'x', timestamp: '2026-01-01T00:00:00.000Z', configHash: hashConfig(categories), bannerVersion: '0.1.0' }
+    store['qookie:consent'] = JSON.stringify({ record })
+    const s = createConsentStore(makeConfig(), ref)
+    s.hydrate()
+    expect(s.showBanner.value).toBe(true)
+    expect(s.isEnabled('analytics')).toBe(false)
   })
 })
 
@@ -90,6 +121,22 @@ describe('actions', () => {
     expect(s.decided.value).toBe(true)
     expect(s.showBanner.value).toBe(false)
     expect(JSON.parse(store['qookie:consent']).preferences).toEqual({ necessary: true, analytics: false })
+  })
+
+  it('saveConsent keeps what is left out, forces required on and drops unknown keys', () => {
+    const s = createConsentStore(makeConfig(), ref)
+    s.saveConsent({ analytics: true })
+    expect(s.preferences.value).toEqual({ necessary: true, analytics: true })
+    s.saveConsent({ necessary: false, ads: true })
+    expect(s.preferences.value).toEqual({ necessary: true, analytics: true })
+  })
+
+  it('applies the choice even when it cannot be stored', () => {
+    vi.stubGlobal('localStorage', { ...localStorageMock, setItem: () => { throw new Error('full') } })
+    const s = createConsentStore(makeConfig(), ref)
+    s.acceptAll()
+    expect(s.decided.value).toBe(true)
+    expect(s.isEnabled('analytics')).toBe(true)
   })
 
   it('acceptAll enables every category', () => {
@@ -125,7 +172,7 @@ describe('actions', () => {
     const s = createConsentStore(makeConfig({ auditEndpoint: 'https://audit.example/consent' }), ref)
     s.saveConsent({ necessary: true, analytics: true })
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(fetchMock.mock.calls[0][0]).toBe('https://audit.example/consent')
+    expect(fetchMock).toHaveBeenCalledWith('https://audit.example/consent', expect.objectContaining({ keepalive: true }))
   })
 })
 

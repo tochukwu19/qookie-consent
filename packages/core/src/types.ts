@@ -28,11 +28,14 @@ export interface ConsentRecord {
 export interface StoredConsent {
   decided: boolean
   preferences: ConsentPreferences
-  record: ConsentRecord
+  /** Null for a decision migrated from an older key, which has no evidence. */
+  record: ConsentRecord | null
 }
 
 export interface QookieLabels {
   banner?: {
+    /** Names the banner for screen readers. */
+    ariaLabel?: string
     message?: string
     learnMore?: string
     acceptAll?: string

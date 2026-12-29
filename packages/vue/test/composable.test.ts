@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createSSRApp, defineComponent, h, nextTick } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { createQookie } from '../src/createQookie'
 import { useCookieConsent } from '../src/useCookieConsent'
-import { _resetStore } from '../src/context'
+import { _resetStore, bootstrapStore, QOOKIE_KEY } from '../src/context'
 import { hashConfig, type CategoryConfig, type StoredConsent } from '@qookie-consent/core'
 
 const testCategories: CategoryConfig[] = [
@@ -36,7 +39,7 @@ function storeConsent(overrides: Partial<StoredConsent> = {}) {
 beforeEach(() => {
   _resetStore()
   localStorage.clear()
-  vi.restoreAllMocks()
+  vi.clearAllMocks()
   vi.stubGlobal('crypto', { randomUUID: () => 'test-uuid' })
 })
 
@@ -103,23 +106,88 @@ describe('hydrate() — stale consent', () => {
 })
 
 describe('hydrate() — legacy migration', () => {
-  it('migrates decided + preferences and removes the legacy key', () => {
-    localStorage.setItem(LEGACY_KEY, JSON.stringify({ decided: true, preferences: { necessary: true, analytics: true } }))
-    const { hydrate, decided, preferences, showBanner } = setup()
+  const legacy = JSON.stringify({ decided: true, preferences: { necessary: true, analytics: true } })
+
+  it('leaves the key alone unless legacyStorageKey names it', () => {
+    localStorage.setItem(LEGACY_KEY, legacy)
+    const { hydrate, showBanner } = setup()
+    hydrate()
+    expect(showBanner.value).toBe(true)
+    expect(localStorage.getItem(LEGACY_KEY)).toBe(legacy)
+  })
+
+  it('carries the decision over when it does', () => {
+    localStorage.setItem(LEGACY_KEY, legacy)
+    createQookie({ categories: testCategories, legacyStorageKey: LEGACY_KEY, autoBootstrap: false })
+    const { hydrate, decided, preferences, showBanner } = useCookieConsent()
     hydrate()
     expect(decided.value).toBe(true)
     expect(preferences.value).toEqual({ necessary: true, analytics: true })
     expect(showBanner.value).toBe(false)
     expect(localStorage.getItem(LEGACY_KEY)).toBeNull()
   })
+})
 
-  it('does not migrate when the new key already exists', () => {
-    storeConsent({ preferences: { necessary: true, analytics: false } })
-    localStorage.setItem(LEGACY_KEY, JSON.stringify({ decided: true, preferences: { necessary: true, analytics: true } }))
-    const { hydrate, preferences } = setup()
-    hydrate()
-    expect(preferences.value).toEqual({ necessary: true, analytics: false })
-    expect(localStorage.getItem(LEGACY_KEY)).toBeNull()
+describe('in a component', () => {
+  const Status = defineComponent({
+    setup() {
+      const { decided, isEnabled } = useCookieConsent()
+      return () => h('p', `${decided.value} ${isEnabled('analytics')}`)
+    },
+  })
+
+  it('loads the saved choice on mount, without a banner', async () => {
+    storeConsent()
+    createQookie({ categories: testCategories, autoBootstrap: false })
+    const wrapper = mount(Status)
+    await nextTick()
+    expect(wrapper.text()).toBe('true true')
+  })
+
+  it('can leave loading to someone else', async () => {
+    storeConsent()
+    const { store } = createQookie({ categories: testCategories, autoBootstrap: false })
+    mount({ setup: () => { useCookieConsent({ bootstrap: false }); return () => null } })
+    await nextTick()
+    expect(store.decided.value).toBe(false)
+  })
+
+  it('works when called while rendering, where hooks cannot be registered', () => {
+    storeConsent()
+    createQookie({ categories: testCategories })
+    vi.mocked(console.warn).mockClear()
+    const wrapper = mount({ render: () => h('p', String(useCookieConsent().isEnabled('analytics'))) })
+    expect(wrapper.text()).toBe('true')
+    expect(console.warn).not.toHaveBeenCalled()
+  })
+
+  it('matches the server HTML first when another island already loaded the choice', async () => {
+    storeConsent()
+    const { store } = createQookie({ categories: testCategories, autoBootstrap: false })
+    const html = await renderToString(createSSRApp(Status))
+    expect(html).toContain('false false')
+
+    bootstrapStore(store)
+    const root = document.createElement('div')
+    root.innerHTML = html
+    vi.mocked(console.warn).mockClear()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    createSSRApp(Status).mount(root)
+    expect(console.warn).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+
+    await nextTick()
+    expect(root.textContent).toBe('true true')
+  })
+})
+
+describe('where inject works but there is no component', () => {
+  it('prefers the app\'s own store, as Nuxt plugins and middleware need', () => {
+    const { store } = createQookie({ categories: testCategories, autoBootstrap: false })
+    _resetStore()
+    const app = createSSRApp({})
+    app.provide(QOOKIE_KEY, store)
+    expect(app.runWithContext(() => useCookieConsent())).toBe(store)
   })
 })
 
