@@ -4,7 +4,7 @@ Assessed 29 December 2026 against `main` (b477e19) and the published packages: c
 
 **Verdict: 4/10 today, and worth finishing at a small scope.** The structure is sound. What visitors and developers actually touch has serious bugs, and the tests can't see them. The recommendation is to list it on nuxt.com after stage 4. A shorter route is given under stage 5.
 
-**Status (29 December 2026):** stage 1 is merged to `main`. Stages 2 and 3 are written and tested locally. Nothing is released. The scores and findings below describe the code before all three.
+**Status (29 December 2026):** stages 1 to 3 are merged to `main`, and stage 4 has started. Nothing is released. The scores and findings below describe the code before all three.
 
 ## Scores
 
@@ -103,16 +103,16 @@ The defaults now are: a card on the right, a "Cookie settings" button once the b
 
 1. **Package details.** Licence, keywords and links in all three packages. `@nuxt/kit` is a real dependency, and `meta.name` is `@qookie-consent/nuxt`. The supported range is now what was tested: Nuxt 3.13.0, 3.21.11, 4.0.0 and 4.7.1. A fresh install of Nuxt 4.0.0 can't serve its own built files, with or without Qookie.
 2. **Nuxt 4, changelogs, images.** Development and the playground run on Nuxt 4.7. The browser tests also run the packed module on Nuxt 3.13.0, the oldest supported version. Each package has a `CHANGELOG.md`. `pnpm screenshots` retakes the README images.
-3. **Release workflow.** It uses Changesets 3 and no npm token. Tests, packing and publishing are separate jobs, and only the publish job can ask npm for access. The versions, tags and packed files were rehearsed on a laptop, in a copy, with `pack` and `npm publish --dry-run`. `release.yml` itself has never run on GitHub: it was only checked against GitHub's workflow schema, and a PR runs only `ci.yml`. Its first real run is the merge to `main`, and the login to npm can only be proved by the first real publish.
+3. **Release workflow.** It uses Changesets 3 and no npm token. Tests, packing and publishing are separate jobs, and only the publish job can ask npm for access. The versions, tags and packed files were rehearsed on a laptop, in a copy, with `pack` and `npm publish --dry-run`. On GitHub, the test and version jobs passed on the merge of stage 3. The pack and publish jobs haven't run there yet, and the login to npm can only be proved by the first real publish.
 4. **GitHub setting.** "Allow GitHub Actions to create and approve pull requests" is on.
 
 The changesets now say `major`, so that the next release is 1.0.0 and not 0.3.0.
 
 ### Stage 4: release and prove it
 
-After stages 2 and 3 are on `main`, the workflow opens a PR called "chore: version packages". **Merging that PR publishes, so leave it open until step 3.**
+The workflow keeps a PR called "chore: version packages" open while there are changesets. **Merging that PR publishes, so leave it open until step 3.**
 
-1. Ask for a release candidate: run `pnpm changeset pre enter rc` on a branch, commit `.changeset/pre.json` and merge it. The version PR then changes from 1.0.0 to `1.0.0-rc.0`, which goes out under npm's `rc` tag. (An earlier version of this plan said `next`. Changesets uses one word for both the version and the tag.)
+1. Ask for a release candidate: run `pnpm changeset pre enter rc` on a branch, commit `.changeset/pre.json` and merge it. The version PR then changes from 1.0.0 to `1.0.0-rc.0`, which goes out under npm's `rc` tag. Its title then ends in "(rc)". Until it does, merging it would publish 1.0.0 itself, and npm never lets a version be used twice. (An earlier version of this plan said `next`. Changesets uses one word for both the version and the tag.)
 2. On release day, the owner adds a trusted publisher to each of the three packages on npmjs.com (package → Settings → Trusted publishing → GitHub Actions):
 
    | Field | Value |
