@@ -6,7 +6,7 @@ export default defineNuxtConfig({
 
   qookie: {
     storageKey: 'qookie:consent',
-    organization: 'Acme Ltd',
+    organization: 'Vermeil',
     privacyPolicyPath: '/privacy-policy',
     declaredCookies: [
       { name: '_ga', category: 'analytics', description: 'Google Analytics' },
