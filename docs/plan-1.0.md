@@ -4,7 +4,7 @@ Assessed 29 December 2026 against `main` (b477e19) and the published packages: c
 
 **Verdict: 4/10 today, and worth finishing at a small scope.** The structure is sound. What visitors and developers actually touch has serious bugs, and the tests can't see them. The recommendation is to list it on nuxt.com after stage 4. A shorter route is given under stage 5.
 
-**Status (29 December 2026):** stages 1 to 3 are merged to `main`, and stage 4 has started. Nothing is released. The scores and findings below describe the code before all three.
+**Status (1 January 2027):** stages 1 to 3 are merged to `main`, and `1.0.0-rc.0` is on npm under the `rc` tag. Stage 4 is at step 5. The scores and findings below describe the code before all three.
 
 ## Scores
 
@@ -103,7 +103,7 @@ The defaults now are: a card on the right, a "Cookie settings" button once the b
 
 1. **Package details.** Licence, keywords and links in all three packages. `@nuxt/kit` is a real dependency, and `meta.name` is `@qookie-consent/nuxt`. The supported range is now what was tested: Nuxt 3.13.0, 3.21.11, 4.0.0 and 4.7.1. A fresh install of Nuxt 4.0.0 can't serve its own built files, with or without Qookie.
 2. **Nuxt 4, changelogs, images.** Development and the playground run on Nuxt 4.7. The browser tests also run the packed module on Nuxt 3.13.0, the oldest supported version. Each package has a `CHANGELOG.md`. `pnpm screenshots` retakes the README images.
-3. **Release workflow.** It uses Changesets 3 and no npm token. Tests, packing and publishing are separate jobs, and only the publish job can ask npm for access. The versions, tags and packed files were rehearsed on a laptop, in a copy, with `pack` and `npm publish --dry-run`. On GitHub, the test and version jobs passed on the merge of stage 3. The pack and publish jobs haven't run there yet, and the login to npm can only be proved by the first real publish.
+3. **Release workflow.** It uses Changesets 3 and no npm token. Tests, packing and publishing are separate jobs, and only the publish job can ask npm for access. The versions, tags and packed files were rehearsed on a laptop, in a copy, with `pack` and `npm publish --dry-run`. Every job, and the login to npm without a token, worked on GitHub when `1.0.0-rc.0` went out.
 4. **GitHub setting.** "Allow GitHub Actions to create and approve pull requests" is on.
 
 The changesets now say `major`, so that the next release is 1.0.0 and not 0.3.0.
@@ -124,8 +124,8 @@ The workflow keeps a PR called "chore: version packages" open while there are ch
    | Allowed actions | tick `npm publish`; new ones only allow staged publishing |
 
    npm doesn't check these when they are saved, and they expire unless the first publish succeeds within 2 days.
-3. Merge the version PR. Check that the three packages, their tags and the GitHub releases appear.
-4. Run the browser tests against the published release candidate, then use it fully on one real site.
+3. Merge the version PR. Check that the three packages, their tags and the GitHub releases appear. npm can take a minute or two to list them.
+4. Run the browser tests against the published release candidate (all 72 pass), then use it fully on one real site.
 5. Release 1.0: run `pnpm changeset pre exit` on a branch, commit, merge, then merge the new version PR.
 6. Clean up: delete the `NPM_TOKEN` secret on GitHub and the token on npmjs.com, and replace the repository description, which still says NDPR and Nuxt 3.
 
