@@ -1,6 +1,6 @@
 {
   "name": "@qookie-consent/nuxt",
-  "version": "1.0.0-rc.0",
+  "version": "1.0.0",
   "description": "Cookie consent for Nuxt, built with the GDPR and Nigeria's data protection rules in mind",
   "keywords": [
     "nuxt",
