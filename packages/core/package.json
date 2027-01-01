@@ -1,6 +1,6 @@
 {
   "name": "@qookie-consent/core",
-  "version": "0.1.0",
+  "version": "1.0.0-rc.0",
   "description": "Framework-agnostic core for Qookie cookie consent (types, storage, consent record, scanner, store).",
   "keywords": [
     "cookie-consent",
