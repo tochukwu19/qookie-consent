@@ -24,7 +24,7 @@ Each push to `main` runs the tests in [release.yml](../.github/workflows/release
 
 There is no npm token. npm trusts this repository's `release.yml` through
 [trusted publishing](https://docs.npmjs.com/trusted-publishers), which each package has to be
-set up for once on npmjs.com. The first release still needs that:
+set up for once on npmjs.com. The three packages are. A new one needs the settings in
 [docs/plan-1.0.md](../docs/plan-1.0.md), stage 4.
 
 ## Release candidates
